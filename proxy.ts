@@ -40,14 +40,14 @@ export async function proxy(request: NextRequest) {
 
     // A logged-out visitor opening a dashboard link (e.g. the "review this
     // signup" link in an admin email) is sent to login and brought back here
-    // afterwards. The Location is relative so it stays on the public domain
-    // behind Railway's proxy.
+    // afterwards. Next requires a full address here, and request.url holds the
+    // internal one behind Railway, so the public one comes from the headers.
     const { pathname, search } = request.nextUrl;
     if (!user && /^\/(admin|customer|employee)(\/|$)/.test(pathname)) {
-        return new NextResponse(null, {
-            status: 307,
-            headers: { Location: `/auth?next=${encodeURIComponent(pathname + search)}` },
-        });
+        const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? request.nextUrl.host;
+        const protocol = request.headers.get("x-forwarded-proto")?.split(",")[0] ?? request.nextUrl.protocol.replace(":", "");
+
+        return NextResponse.redirect(new URL(`/auth?next=${encodeURIComponent(pathname + search)}`, `${protocol}://${host}`));
     }
 
     return response;
