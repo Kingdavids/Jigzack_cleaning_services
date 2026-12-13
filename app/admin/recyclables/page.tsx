@@ -143,7 +143,7 @@ export default async function AdminRecyclablesPage({ searchParams }: { searchPar
                 </SectionCard>
 
                 {canAct && (
-                    <SectionCard title="Log recyclables" description="Add what was collected, or what was sold or dispatched. Nothing can go out that isn't in stock." collapsible>
+                    <SectionCard id="log-recyclables" title="Log recyclables" description="Add what was collected, or what was sold or dispatched. Nothing can go out that isn't in stock." collapsible>
                         <RecyclableForm today={today} prices={prices} />
                     </SectionCard>
                 )}

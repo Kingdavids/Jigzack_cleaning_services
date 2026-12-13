@@ -12,6 +12,7 @@ import type { UserRole } from "@/lib/dashboard-types";
 import { LEVEL_LABEL, useViewer } from "@/components/dashboard/ViewerContext";
 import NotificationBell from "@/components/dashboard/NotificationBell";
 import DashboardSearch from "@/components/dashboard/DashboardSearch";
+import QuickActions from "@/components/dashboard/QuickActions";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 export default function Topbar({
@@ -229,11 +230,14 @@ export default function Topbar({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        {/* View-only supervisors can't start anything. */}
+                        {role === "admin" && viewer.level && viewer.level !== "supervisor" && <QuickActions />}
+
                         {role === "admin" && <DashboardSearch />}
 
                         {viewer.level && viewer.name && (
-                            <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 py-1.5 pl-1.5 pr-3">
+                            <div title={viewer.name} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 py-1.5 pl-1.5 pr-1.5 sm:pr-3">
                                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-xs font-bold text-black">
                                     {viewer.name
                                         .split(/\s+/)
@@ -242,7 +246,7 @@ export default function Topbar({
                                         .map((part) => part[0]?.toUpperCase())
                                         .join("")}
                                 </span>
-                                <span className="min-w-0 leading-tight">
+                                <span className="hidden min-w-0 leading-tight sm:block">
                                     <span className="block max-w-[9rem] truncate text-sm font-semibold text-white">{viewer.name}</span>
                                     <span className="block text-[11px] font-semibold uppercase tracking-wide text-amber-300">
                                         {LEVEL_LABEL[viewer.level]}
@@ -276,10 +280,11 @@ export default function Topbar({
 
                         <button
                             onClick={handleLogout}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+                            aria-label="Logout"
+                            className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white sm:px-4"
                         >
                             <LogOut size={16} />
-                            Logout
+                            <span className="hidden sm:inline">Logout</span>
                         </button>
                     </div>
                 </div>

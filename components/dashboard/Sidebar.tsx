@@ -1,6 +1,7 @@
 'use client';
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import {
     LayoutDashboard,
@@ -22,55 +23,180 @@ import {
     type LucideIcon,
     Scale,
     Recycle,
+    ChevronDown,
 } from "lucide-react";
 import { UserRole } from "@/lib/dashboard-types";
 import { useViewer } from "@/components/dashboard/ViewerContext";
 import { BUSINESS } from "@/lib/config/business";
 
-const navConfig: Record<UserRole, { label: string; href: string; icon: LucideIcon }[]> = {
+type NavItem = { label: string; href: string; icon: LucideIcon };
+// A group without a label sits at the top, always showing. "folded" starts closed.
+type NavGroup = { label?: string; folded?: boolean; items: NavItem[] };
+
+const navConfig: Record<UserRole, NavGroup[]> = {
     admin: [
-        { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-        { label: "Approvals", href: "/admin/approvals", icon: UserCheck },
-        { label: "Customers", href: "/admin/customers", icon: Users },
-        { label: "Estates", href: "/admin/estates", icon: Building2 },
-        { label: "Employees", href: "/admin/employees", icon: UserPlus },
-        { label: "Tasks", href: "/admin/tasks", icon: ClipboardList },
-        { label: "Uploads", href: "/admin/uploads", icon: Camera },
-        { label: "Messages", href: "/admin/messages", icon: MessageSquare },
-        { label: "Payments", href: "/admin/payments", icon: CreditCard },
-        { label: "Expenses", href: "/admin/expenses", icon: Receipt },
-        { label: "Money in & out", href: "/admin/finance", icon: Scale },
-        { label: "Recyclables", href: "/admin/recyclables", icon: Recycle },
-        { label: "Admins", href: "/admin/admins", icon: ShieldCheck },
-        { label: "Activity", href: "/admin/activity", icon: History },
+        { items: [{ label: "Dashboard", href: "/admin", icon: LayoutDashboard }] },
+        {
+            label: "Work",
+            items: [
+                { label: "Tasks", href: "/admin/tasks", icon: ClipboardList },
+                { label: "Uploads", href: "/admin/uploads", icon: Camera },
+                { label: "Messages", href: "/admin/messages", icon: MessageSquare },
+            ],
+        },
+        {
+            label: "People",
+            items: [
+                { label: "Approvals", href: "/admin/approvals", icon: UserCheck },
+                { label: "Customers", href: "/admin/customers", icon: Users },
+                { label: "Estates", href: "/admin/estates", icon: Building2 },
+                { label: "Employees", href: "/admin/employees", icon: UserPlus },
+            ],
+        },
+        {
+            label: "Money",
+            items: [
+                { label: "Payments", href: "/admin/payments", icon: CreditCard },
+                { label: "Expenses", href: "/admin/expenses", icon: Receipt },
+                { label: "Money in & out", href: "/admin/finance", icon: Scale },
+                { label: "Recyclables", href: "/admin/recyclables", icon: Recycle },
+            ],
+        },
+        {
+            label: "Settings",
+            folded: true,
+            items: [
+                { label: "Admins", href: "/admin/admins", icon: ShieldCheck },
+                { label: "Activity", href: "/admin/activity", icon: History },
+            ],
+        },
     ],
     customer: [
-        { label: "Dashboard", href: "/customer", icon: LayoutDashboard },
-        { label: "Schedule", href: "/customer/schedule", icon: CalendarDays },
-        { label: "Messages", href: "/customer/messages", icon: MessageSquare },
-        { label: "Payments", href: "/customer/payments", icon: CreditCard },
+        {
+            items: [
+                { label: "Dashboard", href: "/customer", icon: LayoutDashboard },
+                { label: "Schedule", href: "/customer/schedule", icon: CalendarDays },
+                { label: "Messages", href: "/customer/messages", icon: MessageSquare },
+                { label: "Payments", href: "/customer/payments", icon: CreditCard },
+            ],
+        },
     ],
     employee: [
-        { label: "Dashboard", href: "/employee", icon: LayoutDashboard },
-        { label: "Assigned Tasks", href: "/employee/tasks", icon: ClipboardList },
-        { label: "Uploads", href: "/employee/uploads", icon: Camera },
-        { label: "Expenses", href: "/employee/expenses", icon: Receipt },
-        { label: "Messages", href: "/employee/messages", icon: MessageSquare },
+        {
+            items: [
+                { label: "Dashboard", href: "/employee", icon: LayoutDashboard },
+                { label: "Assigned Tasks", href: "/employee/tasks", icon: ClipboardList },
+                { label: "Uploads", href: "/employee/uploads", icon: Camera },
+                { label: "Expenses", href: "/employee/expenses", icon: Receipt },
+                { label: "Messages", href: "/employee/messages", icon: MessageSquare },
+            ],
+        },
     ],
 };
+
+// A page inside a section (one customer's profile) keeps that section lit. The
+// three dashboards are only themselves, or they would be lit everywhere.
+const isCurrent = (pathname: string | null, href: string) =>
+    pathname === href || (href.split("/").length > 2 && Boolean(pathname?.startsWith(`${href}/`)));
+
+// Which groups this person has opened or closed, remembered on this device.
+const STORE = "jigzack.menu";
+
+function readChoices(): Record<string, boolean> {
+    try {
+        return JSON.parse(window.localStorage.getItem(STORE) ?? "{}") ?? {};
+    } catch {
+        return {};
+    }
+}
+
+function saveChoice(group: string, open: boolean) {
+    try {
+        window.localStorage.setItem(STORE, JSON.stringify({ ...readChoices(), [group]: open }));
+    } catch {
+        // Private windows can refuse; the menu still works.
+    }
+}
+
+function NavLink({ item, pathname, count, onNavigate }: { item: NavItem; pathname: string | null; count: number; onNavigate?: () => void }) {
+    const Icon = item.icon;
+
+    return (
+        <Link
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
+            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
+                isCurrent(pathname, item.href) ? "bg-amber-400/15 text-amber-300" : "text-white/65 hover:bg-white/[0.06] hover:text-white"
+            }`}
+        >
+            <Icon size={17} />
+            <span className="font-medium">{item.label}</span>
+            {count > 0 && <span className="ml-auto rounded-full bg-amber-400 px-1.5 text-xs font-bold text-black">{count}</span>}
+        </Link>
+    );
+}
+
+// A folding group of links. The one holding the page you are on is always open.
+function NavSection({
+    group,
+    pathname,
+    counts,
+    onNavigate,
+}: {
+    group: NavGroup & { label: string };
+    pathname: string | null;
+    counts: Record<string, number>;
+    onNavigate?: () => void;
+}) {
+    const box = useRef<HTMLDetailsElement>(null);
+    const holdsCurrent = group.items.some((item) => isCurrent(pathname, item.href));
+    const waiting = group.items.reduce((sum, item) => sum + (counts[item.href] ?? 0), 0);
+
+    useEffect(() => {
+        if (box.current) box.current.open = holdsCurrent || (readChoices()[group.label] ?? !group.folded);
+    }, [holdsCurrent, pathname, group.label, group.folded]);
+
+    return (
+        <details ref={box} open={holdsCurrent || !group.folded} className="group">
+            <summary
+                onClick={() => saveChoice(group.label, !box.current?.open)}
+                className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-white/45 transition hover:text-white [&::-webkit-details-marker]:hidden"
+            >
+                {group.label}
+                {waiting > 0 && <span className="rounded-full bg-amber-400 px-1.5 text-xs font-bold text-black group-open:hidden">{waiting}</span>}
+                <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-1">
+                {group.items.map((item) => (
+                    <NavLink key={item.href} item={item} pathname={pathname} count={counts[item.href] ?? 0} onNavigate={onNavigate} />
+                ))}
+            </div>
+        </details>
+    );
+}
 
 function SidebarNav({
                          role,
                          pathname,
+                         unreadCount,
                          onNavigate,
                      }: {
     role: UserRole;
     pathname: string | null;
+    unreadCount: number;
     onNavigate?: () => void;
 }) {
-    const { level } = useViewer();
+    const { level, pendingApprovals } = useViewer();
     // Only owners get the read-only oversight page.
-    const items = role === "admin" && level === "owner" ? [...navConfig.admin, { label: "Oversight", href: "/admin/oversight", icon: Eye }] : navConfig[role];
+    const groups =
+        role === "admin" && level === "owner"
+            ? navConfig.admin.map((group) =>
+                  group.label === "Settings" ? { ...group, items: [...group.items, { label: "Oversight", href: "/admin/oversight", icon: Eye }] } : group
+              )
+            : navConfig[role];
+    // How many things are waiting behind a link.
+    const counts: Record<string, number> = { [`/${role}/messages`]: unreadCount, "/admin/approvals": pendingApprovals };
     const panelName = role === "admin" && level ? level : role;
 
     return (
@@ -88,26 +214,15 @@ function SidebarNav({
             </Link>
 
             <nav className="space-y-1">
-                {items.map((item) => {
-                    const Icon = item.icon;
-                    const active = pathname === item.href;
-
-                    return (
-                        <Link
-                            key={`${role}-${item.label}`}
-                            href={item.href}
-                            onClick={onNavigate}
-                            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
-                                active
-                                    ? "bg-amber-400/15 text-amber-300"
-                                    : "text-white/65 hover:bg-white/[0.06] hover:text-white"
-                            }`}
-                        >
-                            <Icon size={17} />
-                            <span className="font-medium">{item.label}</span>
-                        </Link>
-                    );
-                })}
+                {groups.map((group) =>
+                    group.label ? (
+                        <NavSection key={group.label} group={{ ...group, label: group.label }} pathname={pathname} counts={counts} onNavigate={onNavigate} />
+                    ) : (
+                        group.items.map((item) => (
+                            <NavLink key={item.href} item={item} pathname={pathname} count={counts[item.href] ?? 0} onNavigate={onNavigate} />
+                        ))
+                    )
+                )}
             </nav>
         </>
     );
@@ -117,10 +232,12 @@ export default function Sidebar({
                                      role,
                                      open,
                                      onClose,
+                                     unreadCount = 0,
                                  }: {
     role: UserRole;
     open: boolean;
     onClose: () => void;
+    unreadCount?: number;
 }) {
     const pathname = usePathname();
 
@@ -128,8 +245,8 @@ export default function Sidebar({
         <>
             {/* Desktop sidebar: always visible, part of the grid layout */}
             <aside className="hidden border-r border-white/10 bg-[#0d0d0f] lg:block">
-                <div className="sticky top-0 flex h-screen flex-col px-4 py-6">
-                    <SidebarNav role={role} pathname={pathname} />
+                <div className="sticky top-0 flex h-screen flex-col overflow-y-auto px-4 py-6">
+                    <SidebarNav role={role} pathname={pathname} unreadCount={unreadCount} />
                 </div>
             </aside>
 
@@ -157,7 +274,7 @@ export default function Sidebar({
                         <X size={16} />
                     </button>
 
-                    <SidebarNav role={role} pathname={pathname} onNavigate={onClose} />
+                    <SidebarNav role={role} pathname={pathname} unreadCount={unreadCount} onNavigate={onClose} />
                 </div>
             </div>
         </>

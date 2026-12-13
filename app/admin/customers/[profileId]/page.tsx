@@ -15,6 +15,7 @@ import { describeFacilities, facilityCount } from "@/lib/customer/facilities";
 import { customerFrequency, describeFrequency } from "@/lib/billing/schedule";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import SectionCard from "@/components/dashboard/SectionCard";
+import PageTabs from "@/components/dashboard/PageTabs";
 import StatusBadge from "@/components/dashboard/StatusBadge";
 import CustomerDetailsForm from "@/components/dashboard/CustomerDetailsForm";
 import VacancyForm from "@/components/dashboard/VacancyForm";
@@ -38,6 +39,7 @@ import EmailStatusBadge, { EmailStatusUnavailable } from "@/components/dashboard
 import { loadEmailStatus } from "@/lib/admin/emailStatus.server";
 import ConfirmEmailButton from "@/components/dashboard/ConfirmEmailButton";
 import { stuckReason } from "@/lib/admin/emailStatus";
+import { latestPickup } from "@/lib/admin/customerList";
 
 function DetailList({ items }: { items: { label: string; value: React.ReactNode }[] }) {
     return (
@@ -63,7 +65,7 @@ export default async function AdminCustomerDetailPage({
     // Everything for this page is fetched in one parallel batch. The unit (only
     // tenants have one) and the private receipt link depend on the customer row,
     // so they follow straight after, together.
-    const [{ data: customer }, { data: account }, { data: invoices }, { data: tasks }, { count: photoCount }] =
+    const [{ data: customer }, { data: account }, { data: invoices }, { data: tasks }, { count: photoCount }, { data: completed }] =
         await Promise.all([
             supabase.from("customers").select("*").eq("profile_id", profileId).single(),
             supabase.from("profiles").select("status, created_at").eq("id", profileId).single(),
@@ -76,6 +78,14 @@ export default async function AdminCustomerDetailPage({
                 .order("scheduled_date", { ascending: false })
                 .limit(8),
             supabase.from("uploads").select("id", { count: "exact", head: true }).eq("customer_id", profileId),
+            // For "Last serviced". The list above is by booked date and may hold only upcoming ones.
+            supabase
+                .from("tasks")
+                .select("scheduled_date, completed_at")
+                .eq("customer_id", profileId)
+                .eq("status", "completed")
+                .order("scheduled_date", { ascending: false })
+                .limit(50),
         ]);
 
     if (!customer) notFound();
@@ -267,402 +277,439 @@ export default async function AdminCustomerDetailPage({
                                     ? `Paid ${formatDate(customer.registration_fee_paid_at)}`
                                     : "Not paid yet",
                             },
-                            { label: "Last serviced", value: formatDate(customer.last_serviced, "Never") },
+                            { label: "Last serviced", value: formatDate(latestPickup(completed ?? []) ?? customer.last_serviced, "Not recorded") },
                             { label: "Photos on file", value: String(photoCount ?? 0) },
                         ]}
                     />
                 </SectionCard>
 
-                {!tenantUnit && (
-                    <SectionCard title="Registration fee" description="The one-off fee, paid by bank transfer.">
-                        {isFullAdmin(profile) ? (
-                            <RegistrationFeeControls
-                                profileId={profileId}
-                                paid={Boolean(customer.registration_fee_paid)}
-                                reported={Boolean(feeSubmittedAt)}
-                                receiptUrl={feeReceiptUrl}
-                                reportedNote={(customer as { registration_fee_note?: string | null }).registration_fee_note ?? null}
-                                reportedAt={feeSubmittedAt ? formatDate(feeSubmittedAt) : null}
-                                paidText={`${isWaivedFee(customer.registration_fee_reference) ? "No fee" : "Paid"} ${formatDate(customer.registration_fee_paid_at)}${customer.registration_fee_reference ? `. ${customer.registration_fee_reference}` : ""}`}
-                                waived={isWaivedFee(customer.registration_fee_reference)}
-                            />
-                        ) : (
-                            <p className="text-sm text-white/70">
-                                {customer.registration_fee_paid
-                                    ? `Paid ${formatDate(customer.registration_fee_paid_at)}`
-                                    : feeSubmittedAt
-                                        ? "Reported as paid, waiting for an admin to confirm."
-                                        : "Not paid yet."}
-                            </p>
-                        )}
-                    </SectionCard>
-                )}
+                <PageTabs
+                    label="Customer"
+                    tabs={[
+                        {
+                            id: "billing",
+                            label: "Billing",
+                            alert: Boolean(feeSubmittedAt) && !customer.registration_fee_paid,
+                            badge: feeSubmittedAt && !customer.registration_fee_paid ? 1 : 0,
+                            content: (
+                                <>
+                            {!tenantUnit && (
+                                <SectionCard
+                                    title="Billing"
+                                    description="What this customer is charged each month, and what they have paid so far."
+                                >
+                                    {customer.is_estate && (
+                                        <p className="mb-4 text-sm text-white/60">
+                                            {unitPricingActive ? (
+                                                <>Billed from its units below. <Link href="/admin/estates" className="text-amber-300 underline underline-offset-2">Manage unit prices</Link>.</>
+                                            ) : estateUnits.length > 0 ? (
+                                                <>
+                                                    {estateUnits.filter((u) => !u.property_type).length} of {estateUnits.length} units still need a type, so this
+                                                    estate is still billed by the counts below.{" "}
+                                                    <Link href="/admin/estates" className="text-amber-300 underline underline-offset-2">
+                                                        Set unit prices
+                                                    </Link>
+                                                    .
+                                                </>
+                                            ) : (
+                                                <>
+                                                    Billed by the counts below. Give its units their own prices on the{" "}
+                                                    <Link href="/admin/estates" className="text-amber-300 underline underline-offset-2">
+                                                        Estates page
+                                                    </Link>{" "}
+                                                    if they are not all the same.
+                                                </>
+                                            )}
+                                        </p>
+                                    )}
+                                    <div className="mb-5 grid gap-3 sm:grid-cols-3">
+                                        {[
+                                            { label: "Total billed", value: naira(billed), tone: "text-white" },
+                                            { label: "Paid", value: naira(received), tone: "text-emerald-300" },
+                                            { label: "Still owed", value: naira(owed), tone: "text-amber-300" },
+                                        ].map((item) => (
+                                            <div key={item.label} className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
+                                                <p className="text-xs uppercase tracking-[0.15em] text-white/40">{item.label}</p>
+                                                <p className={`mt-1 text-xl font-bold ${item.tone}`}>{item.value}</p>
+                                            </div>
+                                        ))}
+                                    </div>
 
-                {isFullAdmin(profile) && (
-                    <SectionCard id="account" title="Suspend or delete" description="Pause this customer, or move them to Recently deleted.">
-                        <CustomerAccountControls
-                            profileId={profileId}
-                            fullName={customer.full_name}
-                            suspended={customer.status === "inactive"}
-                            deleted={customer.status === "deleted"}
-                            daysLeft={daysLeft((customer as { deleted_at?: string | null }).deleted_at ?? null)}
-                            isOwner={isOwner(profile)}
-                        />
-                    </SectionCard>
-                )}
+                                    {isFullAdmin(profile) ? (
+                                        <MonthlyChargeControl
+                                            profileId={profileId}
+                                            customName={customer.full_name ?? "this customer"}
+                                            current={monthlyCharge}
+                                            calculated={calculatedMonthly}
+                                            custom={hasCustomRate}
+                                            net={netMonthly}
+                                        />
+                                    ) : (
+                                        <p className="text-sm text-white/70">
+                                            Monthly charge: <span className="font-semibold text-amber-300">{netMonthly > 0 ? naira(netMonthly) : "Not set"}</span>
+                                        </p>
+                                    )}
 
-                {isFullAdmin(profile) && !customer.is_estate && !customer.unit_id && (
-                    <SectionCard
-                        title="Multiple properties"
-                        description="Let this customer manage more than one billed property from this same login."
-                    >
-                        {managedByCustomer ? (
-                            <p className="text-sm text-white/60">
-                                This is itself a property managed from{" "}
-                                <span className="font-semibold text-white">{managedByCustomer.full_name}</span>&apos;s login.
-                            </p>
-                        ) : (
-                            <div className="space-y-4">
-                                {combinedOutstanding !== null && (
-                                    <p className="text-sm text-white/70">
-                                        Owed across this and {ownedProperties.length} other propert{ownedProperties.length === 1 ? "y" : "ies"}:{" "}
-                                        <span className="font-bold text-amber-300">{naira(combinedOutstanding)}</span>
-                                    </p>
-                                )}
-                                {ownedProperties.length > 0 && (
-                                    <div className="space-y-2">
-                                        {ownedProperties.map((p) => (
-                                            <Link
-                                                key={p.profile_id}
-                                                href={`/admin/customers/${p.profile_id}`}
-                                                className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm hover:border-white/20"
-                                            >
-                                                <span>{p.full_name}</span>
-                                                <span className="text-xs text-white/40">{p.address || "No address yet"}</span>
-                                            </Link>
+                                    {currentInvoice && (
+                                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm">
+                                            <div>
+                                                <p className="text-xs uppercase tracking-[0.12em] text-white/40">Current invoice: {currentInvoice.invoice_month}</p>
+                                                <p className="mt-0.5">
+                                                    <span className="font-bold text-amber-300">{naira(invoiceTotal(currentInvoice))}</span>
+                                                    {Number(currentInvoice.arrears ?? 0) > 0 && (
+                                                        <span className="text-white/50">
+                                                            {" "}
+                                                            ({naira(Number(currentInvoice.amount))} + {naira(Number(currentInvoice.arrears))} arrears)
+                                                        </span>
+                                                    )}
+                                                </p>
+                                                {Math.abs(Number(currentInvoice.amount) - netMonthly) >= 0.01 && (
+                                                    <p className="mt-1 text-xs text-white/50">
+                                                        Edited, so it differs from the monthly charge above. New invoices still use the monthly charge.
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-3">
+                                                <StatusBadge
+                                                    status={currentInvoice.status !== "paid" && amountPaid(currentInvoice) > 0 ? "part_paid" : currentInvoice.status}
+                                                />
+                                                <a href="#invoices" className="text-xs font-semibold text-amber-300 underline underline-offset-2">
+                                                    See or edit it
+                                                </a>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="mt-6 border-t border-white/10 pt-6">
+                                        {isFullAdmin(profile) ? (
+                                            <DiscountControl profileId={profileId} customName={customer.full_name ?? "this customer"} current={currentDiscount} />
+                                        ) : (
+                                            <p className="text-sm text-white/70">
+                                                Discount: <span className="font-semibold text-emerald-300">{currentDiscount ? `${currentDiscount.percent}% off` : "None"}</span>
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="mt-6 border-t border-white/10 pt-6">
+                                        {isFullAdmin(profile) ? (
+                                            <CustomerArrearsControl
+                                                profileId={profileId}
+                                                customName={customer.full_name ?? "this customer"}
+                                                current={Number((customer as { arrears?: number | string | null }).arrears ?? 0)}
+                                            />
+                                        ) : (
+                                            <p className="text-sm text-white/70">
+                                                Arrears waiting to be charged:{" "}
+                                                <span className="font-semibold text-amber-300">
+                                                    {naira(Number((customer as { arrears?: number | string | null }).arrears ?? 0))}
+                                                </span>
+                                            </p>
+                                        )}
+                                    </div>
+                                </SectionCard>
+                            )}
+
+                            <SectionCard title="Invoices" description="Generated from their details. Each stays editable.">
+                                <div className="mb-5 flex flex-wrap items-center gap-3">
+                                    <BillingActionButton run={generateCustomerBilling.bind(null, profileId, "invoice")} variant="secondary">
+                                        {billingMonthInvoice ? `${billingMonth} invoice already made` : `Generate ${billingMonth} invoice`}
+                                    </BillingActionButton>
+                                    {currentInvoice && (
+                                        <Link
+                                            href={`/admin/invoices/${currentInvoice.id}`}
+                                            className="text-sm font-semibold text-amber-300 underline underline-offset-2"
+                                        >
+                                            Preview current invoice ({currentInvoice.invoice_month})
+                                        </Link>
+                                    )}
+                                    {!billingMonthInvoice && (
+                                        <Link
+                                            href={`/admin/invoices/preview/${profileId}`}
+                                            className="text-sm font-semibold text-amber-300 underline underline-offset-2"
+                                        >
+                                            Preview {billingMonth} invoice before it&apos;s made
+                                        </Link>
+                                    )}
+                                </div>
+
+                                    <div id="invoices" className="scroll-mt-24">
+                                        {shownInvoices.length === 0 ? (
+                                            <p className="text-sm text-white/40">No invoices yet.</p>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                {shownInvoices.map((invoice) => (
+                                                    <AdminInvoiceCard
+                                                        key={invoice.id}
+                                                        payment={{ ...invoice, customer: { full_name: customer.full_name } }}
+                                                        installments={installmentsByInvoice.get(invoice.id) ?? []}
+                                                        canAct={isFullAdmin(profile)}
+                                                        showCustomer={false}
+                                                        receiptUrl={invoice.transfer_receipt_path ? transferLinks.get(invoice.transfer_receipt_path) ?? null : null}
+                                                    />
+                                                ))}
+                                            </div>
+                                        )}
+                                        <Link href="/admin/payments" className="mt-3 inline-block text-xs text-amber-300 hover:text-amber-200">
+                                            {hiddenPaid > 0 ? `${hiddenPaid} older paid invoice${hiddenPaid === 1 ? "" : "s"} on the Payments page` : "All invoices on the Payments page"}
+                                        </Link>
+                                    </div>
+                            </SectionCard>
+
+                            {!tenantUnit && (
+                                <SectionCard
+                                    title="Advance payments"
+                                    collapsible
+                                    badge={
+                                        paidUpTo ? (
+                                            <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">
+                                                Paid until {paidUpTo}
+                                            </span>
+                                        ) : prepayments.length > 0 ? (
+                                            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/60">{prepayments.length} recorded</span>
+                                        ) : null
+                                    }
+                                    description={
+                                        paidUpTo
+                                            ? `Paid in advance until ${paidUpTo}. No invoices are made for the months covered.`
+                                            : "For a customer who paid upfront for a number of months. No invoices are made for the months it covers."
+                                    }
+                                >
+                                    <PrepaymentForm
+                                        profileId={profileId}
+                                        customName={customer.full_name ?? "this customer"}
+                                        monthlyCharge={netMonthly}
+                                        canRecord={isFullAdmin(profile)}
+                                        payments={prepayments.map((p) => ({
+                                            id: p.id,
+                                            months: p.months,
+                                            amount: Number(p.amount),
+                                            span: `${p.covered_months[0]}${p.covered_months.length > 1 ? ` to ${p.covered_months[p.covered_months.length - 1]}` : ""}`,
+                                            paidOn: formatDate(p.paid_at),
+                                            method: p.method,
+                                        }))}
+                                    />
+                                </SectionCard>
+                            )}
+
+                            {!tenantUnit && (
+                                <SectionCard title="Registration fee" description="The one-off fee, paid by bank transfer.">
+                                    {isFullAdmin(profile) ? (
+                                        <RegistrationFeeControls
+                                            profileId={profileId}
+                                            paid={Boolean(customer.registration_fee_paid)}
+                                            reported={Boolean(feeSubmittedAt)}
+                                            receiptUrl={feeReceiptUrl}
+                                            reportedNote={(customer as { registration_fee_note?: string | null }).registration_fee_note ?? null}
+                                            reportedAt={feeSubmittedAt ? formatDate(feeSubmittedAt) : null}
+                                            paidText={`${isWaivedFee(customer.registration_fee_reference) ? "No fee" : "Paid"} ${formatDate(customer.registration_fee_paid_at)}${customer.registration_fee_reference ? `. ${customer.registration_fee_reference}` : ""}`}
+                                            waived={isWaivedFee(customer.registration_fee_reference)}
+                                        />
+                                    ) : (
+                                        <p className="text-sm text-white/70">
+                                            {customer.registration_fee_paid
+                                                ? `Paid ${formatDate(customer.registration_fee_paid_at)}`
+                                                : feeSubmittedAt
+                                                    ? "Reported as paid, waiting for an admin to confirm."
+                                                    : "Not paid yet."}
+                                        </p>
+                                    )}
+                                </SectionCard>
+                            )}
+                                </>
+                            ),
+                        },
+                        {
+                            id: "schedule",
+                            label: "Schedule",
+                            content: (
+                                <>
+                            <SectionCard title="Schedule" description="Pickups built from their details. Dates stay editable.">
+                                <div className="mb-5 flex flex-wrap items-center gap-3">
+                                    <BillingActionButton run={generateCustomerBilling.bind(null, profileId, "schedule")}>
+                                        Extend schedule (next 4 weeks)
+                                    </BillingActionButton>
+                                </div>
+
+                                    <div>
+                                        {(tasks ?? []).length === 0 ? (
+                                            <p className="text-sm text-white/40">No pickups scheduled.</p>
+                                        ) : (
+                                            <div className="space-y-2">
+                                                {(tasks ?? []).map((task) => (
+                                                    <div key={task.id} className="flex items-center justify-between rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm">
+                                                        <span>{formatDate(task.scheduled_date, "Date to be confirmed")}</span>
+                                                        <StatusBadge status={(task.status ?? "pending").replace(" ", "_")} />
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <Link href="/admin/tasks" className="mt-3 inline-block text-xs text-amber-300 hover:text-amber-200">
+                                            Assign staff and edit dates on the Tasks page
+                                        </Link>
+                                    </div>
+                            </SectionCard>
+
+                            <SectionCard title="Service preferences" description="Used to build their pickup schedule.">
+                                <DetailList
+                                    items={[
+                                        { label: "Pickup frequency (as entered)", value: customer.preferred_pickup_frequency },
+                                        { label: "Read as", value: describeFrequency(frequency) },
+                                        { label: "Waste type", value: customer.waste_type },
+                                        { label: "Special notes", value: customer.special_notes },
+                                    ]}
+                                />
+                            </SectionCard>
+
+                            <SectionCard
+                                id="vacancies"
+                                title="Vacant units"
+                                description="The landlord tells us when a tenant moves out. Vacant units are left off the invoice."
+                            >
+                                {vacancyList.length > 0 && (
+                                    <div className="mb-4 flex flex-wrap gap-2">
+                                        {vacancyList.map((v) => (
+                                            <span key={v.label} className="rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1 text-sm text-amber-200">
+                                                {v.label}: {v.count} vacant (of {facilityCount(customer.facility_details, DOMESTIC_KEY[v.label] ?? "")})
+                                            </span>
                                         ))}
                                     </div>
                                 )}
-                                <InvitePropertyButton profileId={profileId} name={customer.full_name} />
-                            </div>
-                        )}
-                    </SectionCard>
-                )}
-
-                <SectionCard title="Account holder" description="Contact details from their setup form.">
-                    <DetailList
-                        items={[
-                            { label: "Name", value: customer.full_name },
-                            { label: "Email", value: customer.email },
-                            { label: "Phone", value: customer.phone },
-                            { label: "WhatsApp", value: customer.whatsapp_number },
-                        ]}
-                    />
-                </SectionCard>
-
-                {isFullAdmin(profile) && (
-                    <SectionCard title="Email this customer" description="A one-off email to their inbox, separate from the in-app message thread.">
-                        <EmailCustomerForm profileId={profileId} email={customer.email} />
-                    </SectionCard>
-                )}
-
-                <SectionCard title="Property" description="Where the service takes place and what's on the property.">
-                    <DetailList
-                        items={[
-                            { label: "Address", value: customer.address },
-                            { label: "L.G.A", value: customer.lga },
-                            { label: "State", value: customer.state },
-                            { label: "Landmark", value: customer.landmark },
-                            { label: "Property type", value: <span className="capitalize">{customer.property_type}</span> },
-                            { label: "Property class", value: customer.property_class },
-                        ]}
-                    />
-
-                    <div className="mt-5 border-t border-white/10 pt-4">
-                        <p className="text-xs uppercase tracking-[0.12em] text-white/40">Facilities</p>
-                        {counted.length === 0 && notes.length === 0 ? (
-                            <p className="mt-2 text-sm text-white/40">None recorded.</p>
-                        ) : (
-                            <div className="mt-2 flex flex-wrap gap-2">
-                                {counted.map((f) => (
-                                    <span key={f.label} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm">
-                                        {f.label}: <strong>{f.count}</strong>
-                                    </span>
-                                ))}
-                            </div>
-                        )}
-                        {notes.map((n) => (
-                            <p key={n.label} className="mt-2 text-sm text-white/65">
-                                <span className="text-white/40">{n.label}:</span> {n.text}
-                            </p>
-                        ))}
-                    </div>
-                </SectionCard>
-
-                <SectionCard title="Service preferences" description="Used to build their pickup schedule.">
-                    <DetailList
-                        items={[
-                            { label: "Pickup frequency (as entered)", value: customer.preferred_pickup_frequency },
-                            { label: "Read as", value: describeFrequency(frequency) },
-                            { label: "Waste type", value: customer.waste_type },
-                            { label: "Special notes", value: customer.special_notes },
-                        ]}
-                    />
-                </SectionCard>
-
-                <SectionCard title="Edit customer" description="Correct any detail. Unit counts drive the monthly invoice.">
-                    <CustomerDetailsForm
-                        action={updateCustomerDetails}
-                        profileId={profileId}
-                        defaults={customer}
-                    />
-                </SectionCard>
-
-                <SectionCard
-                    id="vacancies"
-                    title="Vacant units"
-                    description="The landlord tells us when a tenant moves out. Vacant units are left off the invoice."
-                >
-                    {vacancyList.length > 0 && (
-                        <div className="mb-4 flex flex-wrap gap-2">
-                            {vacancyList.map((v) => (
-                                <span key={v.label} className="rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1 text-sm text-amber-200">
-                                    {v.label}: {v.count} vacant (of {facilityCount(customer.facility_details, DOMESTIC_KEY[v.label] ?? "")})
-                                </span>
-                            ))}
-                        </div>
-                    )}
-                    <VacancyForm
-                        action={saveVacancies}
-                        profileId={profileId}
-                        facilityDetails={customer.facility_details}
-                        vacancies={customer.vacancies}
-                        note={customer.vacancy_note}
-                    />
-                </SectionCard>
-
-                {!tenantUnit && (
-                    <SectionCard
-                        title="Billing"
-                        description="What this customer is charged each month, and what they have paid so far."
-                    >
-                        {customer.is_estate && (
-                            <p className="mb-4 text-sm text-white/60">
-                                {unitPricingActive ? (
-                                    <>Billed from its units below. <Link href="/admin/estates" className="text-amber-300 underline underline-offset-2">Manage unit prices</Link>.</>
-                                ) : estateUnits.length > 0 ? (
-                                    <>
-                                        {estateUnits.filter((u) => !u.property_type).length} of {estateUnits.length} units still need a type, so this
-                                        estate is still billed by the counts below.{" "}
-                                        <Link href="/admin/estates" className="text-amber-300 underline underline-offset-2">
-                                            Set unit prices
-                                        </Link>
-                                        .
-                                    </>
-                                ) : (
-                                    <>
-                                        Billed by the counts below. Give its units their own prices on the{" "}
-                                        <Link href="/admin/estates" className="text-amber-300 underline underline-offset-2">
-                                            Estates page
-                                        </Link>{" "}
-                                        if they are not all the same.
-                                    </>
-                                )}
-                            </p>
-                        )}
-                        <div className="mb-5 grid gap-3 sm:grid-cols-3">
-                            {[
-                                { label: "Total billed", value: naira(billed), tone: "text-white" },
-                                { label: "Paid", value: naira(received), tone: "text-emerald-300" },
-                                { label: "Still owed", value: naira(owed), tone: "text-amber-300" },
-                            ].map((item) => (
-                                <div key={item.label} className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
-                                    <p className="text-xs uppercase tracking-[0.15em] text-white/40">{item.label}</p>
-                                    <p className={`mt-1 text-xl font-bold ${item.tone}`}>{item.value}</p>
-                                </div>
-                            ))}
-                        </div>
-
-                        {isFullAdmin(profile) ? (
-                            <MonthlyChargeControl
-                                profileId={profileId}
-                                customName={customer.full_name ?? "this customer"}
-                                current={monthlyCharge}
-                                calculated={calculatedMonthly}
-                                custom={hasCustomRate}
-                                net={netMonthly}
-                            />
-                        ) : (
-                            <p className="text-sm text-white/70">
-                                Monthly charge: <span className="font-semibold text-amber-300">{netMonthly > 0 ? naira(netMonthly) : "Not set"}</span>
-                            </p>
-                        )}
-
-                        {currentInvoice && (
-                            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm">
-                                <div>
-                                    <p className="text-xs uppercase tracking-[0.12em] text-white/40">Current invoice: {currentInvoice.invoice_month}</p>
-                                    <p className="mt-0.5">
-                                        <span className="font-bold text-amber-300">{naira(invoiceTotal(currentInvoice))}</span>
-                                        {Number(currentInvoice.arrears ?? 0) > 0 && (
-                                            <span className="text-white/50">
-                                                {" "}
-                                                ({naira(Number(currentInvoice.amount))} + {naira(Number(currentInvoice.arrears))} arrears)
-                                            </span>
-                                        )}
-                                    </p>
-                                    {Math.abs(Number(currentInvoice.amount) - netMonthly) >= 0.01 && (
-                                        <p className="mt-1 text-xs text-white/50">
-                                            Edited, so it differs from the monthly charge above. New invoices still use the monthly charge.
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-3">
-                                    <StatusBadge
-                                        status={currentInvoice.status !== "paid" && amountPaid(currentInvoice) > 0 ? "part_paid" : currentInvoice.status}
-                                    />
-                                    <a href="#invoices" className="text-xs font-semibold text-amber-300 underline underline-offset-2">
-                                        See or edit it
-                                    </a>
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="mt-6 border-t border-white/10 pt-6">
-                            {isFullAdmin(profile) ? (
-                                <DiscountControl profileId={profileId} customName={customer.full_name ?? "this customer"} current={currentDiscount} />
-                            ) : (
-                                <p className="text-sm text-white/70">
-                                    Discount: <span className="font-semibold text-emerald-300">{currentDiscount ? `${currentDiscount.percent}% off` : "None"}</span>
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="mt-6 border-t border-white/10 pt-6">
-                            {isFullAdmin(profile) ? (
-                                <CustomerArrearsControl
+                                <VacancyForm
+                                    action={saveVacancies}
                                     profileId={profileId}
-                                    customName={customer.full_name ?? "this customer"}
-                                    current={Number((customer as { arrears?: number | string | null }).arrears ?? 0)}
+                                    facilityDetails={customer.facility_details}
+                                    vacancies={customer.vacancies}
+                                    note={customer.vacancy_note}
                                 />
-                            ) : (
-                                <p className="text-sm text-white/70">
-                                    Arrears waiting to be charged:{" "}
-                                    <span className="font-semibold text-amber-300">
-                                        {naira(Number((customer as { arrears?: number | string | null }).arrears ?? 0))}
-                                    </span>
-                                </p>
-                            )}
-                        </div>
-                    </SectionCard>
-                )}
+                            </SectionCard>
+                                </>
+                            ),
+                        },
+                        {
+                            id: "details",
+                            label: "Details",
+                            content: (
+                                <>
+                            <SectionCard title="Account holder" description="Contact details from their setup form.">
+                                <DetailList
+                                    items={[
+                                        { label: "Name", value: customer.full_name },
+                                        { label: "Email", value: customer.email },
+                                        { label: "Phone", value: customer.phone },
+                                        { label: "WhatsApp", value: customer.whatsapp_number },
+                                    ]}
+                                />
+                            </SectionCard>
 
-                {!tenantUnit && (
-                    <SectionCard
-                        title="Advance payments"
-                        collapsible
-                        badge={
-                            paidUpTo ? (
-                                <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">
-                                    Paid until {paidUpTo}
-                                </span>
-                            ) : prepayments.length > 0 ? (
-                                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/60">{prepayments.length} recorded</span>
-                            ) : null
-                        }
-                        description={
-                            paidUpTo
-                                ? `Paid in advance until ${paidUpTo}. No invoices are made for the months covered.`
-                                : "For a customer who paid upfront for a number of months. No invoices are made for the months it covers."
-                        }
-                    >
-                        <PrepaymentForm
-                            profileId={profileId}
-                            customName={customer.full_name ?? "this customer"}
-                            monthlyCharge={netMonthly}
-                            canRecord={isFullAdmin(profile)}
-                            payments={prepayments.map((p) => ({
-                                id: p.id,
-                                months: p.months,
-                                amount: Number(p.amount),
-                                span: `${p.covered_months[0]}${p.covered_months.length > 1 ? ` to ${p.covered_months[p.covered_months.length - 1]}` : ""}`,
-                                paidOn: formatDate(p.paid_at),
-                                method: p.method,
-                            }))}
-                        />
-                    </SectionCard>
-                )}
+                            <SectionCard title="Property" description="Where the service takes place and what's on the property.">
+                                <DetailList
+                                    items={[
+                                        { label: "Address", value: customer.address },
+                                        { label: "L.G.A", value: customer.lga },
+                                        { label: "State", value: customer.state },
+                                        { label: "Landmark", value: customer.landmark },
+                                        { label: "Property type", value: <span className="capitalize">{customer.property_type}</span> },
+                                        { label: "Property class", value: customer.property_class },
+                                    ]}
+                                />
 
-                <SectionCard title="Schedule and invoices" description="Generated from the details above. Both stay editable.">
-                    <div className="mb-5 flex flex-wrap items-center gap-3">
-                        <BillingActionButton run={generateCustomerBilling.bind(null, profileId, "schedule")}>
-                            Extend schedule (next 4 weeks)
-                        </BillingActionButton>
-                        <BillingActionButton run={generateCustomerBilling.bind(null, profileId, "invoice")} variant="secondary">
-                            {billingMonthInvoice ? `${billingMonth} invoice already made` : `Generate ${billingMonth} invoice`}
-                        </BillingActionButton>
-                        {currentInvoice && (
-                            <Link
-                                href={`/admin/invoices/${currentInvoice.id}`}
-                                className="text-sm font-semibold text-amber-300 underline underline-offset-2"
-                            >
-                                Preview current invoice ({currentInvoice.invoice_month})
-                            </Link>
-                        )}
-                        {!billingMonthInvoice && (
-                            <Link
-                                href={`/admin/invoices/preview/${profileId}`}
-                                className="text-sm font-semibold text-amber-300 underline underline-offset-2"
-                            >
-                                Preview {billingMonth} invoice before it&apos;s made
-                            </Link>
-                        )}
-                    </div>
-
-                    <div className="space-y-6">
-                        <div id="invoices" className="scroll-mt-24">
-                            <p className="mb-2 text-xs uppercase tracking-[0.12em] text-white/40">Invoices</p>
-                            {shownInvoices.length === 0 ? (
-                                <p className="text-sm text-white/40">No invoices yet.</p>
-                            ) : (
-                                <div className="space-y-3">
-                                    {shownInvoices.map((invoice) => (
-                                        <AdminInvoiceCard
-                                            key={invoice.id}
-                                            payment={{ ...invoice, customer: { full_name: customer.full_name } }}
-                                            installments={installmentsByInvoice.get(invoice.id) ?? []}
-                                            canAct={isFullAdmin(profile)}
-                                            showCustomer={false}
-                                            receiptUrl={invoice.transfer_receipt_path ? transferLinks.get(invoice.transfer_receipt_path) ?? null : null}
-                                        />
-                                    ))}
-                                </div>
-                            )}
-                            <Link href="/admin/payments" className="mt-3 inline-block text-xs text-amber-300 hover:text-amber-200">
-                                {hiddenPaid > 0 ? `${hiddenPaid} older paid invoice${hiddenPaid === 1 ? "" : "s"} on the Payments page` : "All invoices on the Payments page"}
-                            </Link>
-                        </div>
-
-                        <div>
-                            <p className="mb-2 text-xs uppercase tracking-[0.12em] text-white/40">Schedule</p>
-                            {(tasks ?? []).length === 0 ? (
-                                <p className="text-sm text-white/40">No pickups scheduled.</p>
-                            ) : (
-                                <div className="space-y-2">
-                                    {(tasks ?? []).map((task) => (
-                                        <div key={task.id} className="flex items-center justify-between rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm">
-                                            <span>{formatDate(task.scheduled_date, "Date to be confirmed")}</span>
-                                            <StatusBadge status={(task.status ?? "pending").replace(" ", "_")} />
+                                <div className="mt-5 border-t border-white/10 pt-4">
+                                    <p className="text-xs uppercase tracking-[0.12em] text-white/40">Facilities</p>
+                                    {counted.length === 0 && notes.length === 0 ? (
+                                        <p className="mt-2 text-sm text-white/40">None recorded.</p>
+                                    ) : (
+                                        <div className="mt-2 flex flex-wrap gap-2">
+                                            {counted.map((f) => (
+                                                <span key={f.label} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm">
+                                                    {f.label}: <strong>{f.count}</strong>
+                                                </span>
+                                            ))}
                                         </div>
+                                    )}
+                                    {notes.map((n) => (
+                                        <p key={n.label} className="mt-2 text-sm text-white/65">
+                                            <span className="text-white/40">{n.label}:</span> {n.text}
+                                        </p>
                                     ))}
                                 </div>
+                            </SectionCard>
+
+                            <SectionCard title="Edit customer" description="Correct any detail. Unit counts drive the monthly invoice.">
+                                <CustomerDetailsForm
+                                    action={updateCustomerDetails}
+                                    profileId={profileId}
+                                    defaults={customer}
+                                />
+                            </SectionCard>
+
+                            {isFullAdmin(profile) && !customer.is_estate && !customer.unit_id && (
+                                <SectionCard
+                                    title="Multiple properties"
+                                    description="Let this customer manage more than one billed property from this same login."
+                                >
+                                    {managedByCustomer ? (
+                                        <p className="text-sm text-white/60">
+                                            This is itself a property managed from{" "}
+                                            <span className="font-semibold text-white">{managedByCustomer.full_name}</span>&apos;s login.
+                                        </p>
+                                    ) : (
+                                        <div className="space-y-4">
+                                            {combinedOutstanding !== null && (
+                                                <p className="text-sm text-white/70">
+                                                    Owed across this and {ownedProperties.length} other propert{ownedProperties.length === 1 ? "y" : "ies"}:{" "}
+                                                    <span className="font-bold text-amber-300">{naira(combinedOutstanding)}</span>
+                                                </p>
+                                            )}
+                                            {ownedProperties.length > 0 && (
+                                                <div className="space-y-2">
+                                                    {ownedProperties.map((p) => (
+                                                        <Link
+                                                            key={p.profile_id}
+                                                            href={`/admin/customers/${p.profile_id}`}
+                                                            className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm hover:border-white/20"
+                                                        >
+                                                            <span>{p.full_name}</span>
+                                                            <span className="text-xs text-white/40">{p.address || "No address yet"}</span>
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            <InvitePropertyButton profileId={profileId} name={customer.full_name} />
+                                        </div>
+                                    )}
+                                </SectionCard>
                             )}
-                            <Link href="/admin/tasks" className="mt-3 inline-block text-xs text-amber-300 hover:text-amber-200">
-                                Assign staff and edit dates on the Tasks page
-                            </Link>
-                        </div>
-                    </div>
-                </SectionCard>
+                                </>
+                            ),
+                        },
+                        {
+                            id: "manage",
+                            label: "Account",
+                            content: (
+                                <>
+                            {isFullAdmin(profile) && (
+                                <SectionCard title="Email this customer" description="A one-off email to their inbox, separate from the in-app message thread.">
+                                    <EmailCustomerForm profileId={profileId} email={customer.email} />
+                                </SectionCard>
+                            )}
+
+                            {isFullAdmin(profile) && (
+                                <SectionCard id="account" title="Suspend or delete" description="Pause this customer, or move them to Recently deleted.">
+                                    <CustomerAccountControls
+                                        profileId={profileId}
+                                        fullName={customer.full_name}
+                                        suspended={customer.status === "inactive"}
+                                        deleted={customer.status === "deleted"}
+                                        daysLeft={daysLeft((customer as { deleted_at?: string | null }).deleted_at ?? null)}
+                                        isOwner={isOwner(profile)}
+                                    />
+                                </SectionCard>
+                            )}
+                                </>
+                            ),
+                        },
+                    ]}
+                />
             </div>
         </DashboardShell>
     );

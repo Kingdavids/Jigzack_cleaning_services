@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -12,6 +12,8 @@ type Ctx = {
     setAll: (ids: string[], on: boolean) => void;
     clear: () => void;
     allIds: string[];
+    remove: () => void;
+    busy: boolean;
 };
 
 const BulkContext = createContext<Ctx | null>(null);
@@ -25,6 +27,7 @@ export function BulkSelectProvider({
                                        noun,
                                        paidIds = [],
                                        enabled = true,
+                                       toolbar = true,
                                    }: {
     children: ReactNode;
     allIds: string[];
@@ -34,6 +37,8 @@ export function BulkSelectProvider({
     paidIds?: string[];
     // False for people who may not delete: the list then shows no tick boxes.
     enabled?: boolean;
+    // False when the page places <BulkToolbar /> itself.
+    toolbar?: boolean;
 }) {
     const router = useRouter();
     const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -50,8 +55,6 @@ export function BulkSelectProvider({
 
     const setAll = useCallback((ids: string[], on: boolean) => setSelected(on ? new Set(ids) : new Set()), []);
     const clear = useCallback(() => setSelected(new Set()), []);
-
-    const value = useMemo(() => ({ selected, toggle, setAll, clear, allIds }), [selected, toggle, setAll, clear, allIds]);
 
     const remove = async () => {
         const ids = [...selected];
@@ -82,34 +85,45 @@ export function BulkSelectProvider({
         router.refresh();
     };
 
-    const allTicked = allIds.length > 0 && selected.size === allIds.length;
-
     if (!enabled) return <>{children}</>;
 
     return (
-        <BulkContext.Provider value={value}>
-            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2">
-                <label className="flex items-center gap-2 text-xs font-semibold text-white/70">
-                    <input
-                        type="checkbox"
-                        checked={allTicked}
-                        onChange={(e) => setAll(allIds, e.target.checked)}
-                        className="h-4 w-4 accent-amber-400"
-                    />
-                    Select all
-                </label>
-                <span className="text-xs text-white/45">{selected.size} selected</span>
-                <button
-                    type="button"
-                    disabled={busy || selected.size === 0}
-                    onClick={remove}
-                    className="ml-auto rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                    {busy ? "Deleting..." : "Delete selected"}
-                </button>
-            </div>
+        <BulkContext.Provider value={{ selected, toggle, setAll, clear, allIds, remove, busy }}>
+            {toolbar && <BulkToolbar />}
             {children}
         </BulkContext.Provider>
+    );
+}
+
+// The "select all" and delete strip for the surrounding provider.
+export function BulkToolbar({ label = "Select all" }: { label?: string }) {
+    const ctx = useContext(BulkContext);
+    if (!ctx) return null;
+
+    const { selected, setAll, allIds, remove, busy } = ctx;
+    const allTicked = allIds.length > 0 && selected.size === allIds.length;
+
+    return (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2">
+            <label className="flex items-center gap-2 text-xs font-semibold text-white/70">
+                <input
+                    type="checkbox"
+                    checked={allTicked}
+                    onChange={(e) => setAll(allIds, e.target.checked)}
+                    className="h-4 w-4 accent-amber-400"
+                />
+                {label}
+            </label>
+            <span className="text-xs text-white/45">{selected.size} selected</span>
+            <button
+                type="button"
+                disabled={busy || selected.size === 0}
+                onClick={remove}
+                className="ml-auto rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+                {busy ? "Deleting..." : "Delete selected"}
+            </button>
+        </div>
     );
 }
 

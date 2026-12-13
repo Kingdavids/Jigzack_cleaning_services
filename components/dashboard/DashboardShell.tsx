@@ -4,6 +4,7 @@ import { ReactNode, useState } from "react";
 import { UserRole } from "@/lib/dashboard-types";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
+import OpenFromHash from "./OpenFromHash";
 
 interface DashboardShellProps {
     role: UserRole;
@@ -26,10 +27,11 @@ export default function DashboardShell({
 
     return (
         <div className="min-h-screen bg-[#0a0a0b] text-white">
+            <OpenFromHash />
             <div className="grid min-h-screen lg:grid-cols-[260px_1fr]">
-                <Sidebar role={role} open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
+                <Sidebar role={role} open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} unreadCount={unreadCount} />
 
-                <div className="flex min-h-screen flex-col">
+                <div className="flex min-h-screen min-w-0 flex-col">
                     <Topbar
                         title={title}
                         subtitle={subtitle}

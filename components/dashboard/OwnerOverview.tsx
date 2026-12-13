@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CalendarCheck, Coins, PiggyBank, Receipt, TrendingUp, UserPlus, UserX, Users } from "lucide-react";
-import StatCard from "@/components/dashboard/StatCard";
+import StatStrip from "@/components/dashboard/StatStrip";
 import HighlightPanel, { PanelRow } from "@/components/dashboard/HighlightPanel";
 import { formatDate, naira } from "@/lib/customer/billing";
 import { daysLeft } from "@/lib/admin/deletedCustomers";
@@ -13,11 +12,9 @@ import { TIMEZONE_OFFSET } from "@/lib/config/business";
 export default async function OwnerOverview({
                                                 supabase,
                                                 collected,
-                                                outstanding,
                                             }: {
     supabase: SupabaseClient;
     collected: number;
-    outstanding: number;
 }) {
     const today = new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
     const month = today.slice(0, 7);
@@ -75,34 +72,41 @@ export default async function OwnerOverview({
     const recent = (activity.data ?? []) as { id: string; actor_name: string | null; summary: string; created_at: string }[];
 
     return (
-        <section className="space-y-5" aria-label="Owner overview">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300/80">Owner overview</p>
+        <section className="space-y-3" aria-label="Owner overview">
+            <h2 className="text-base font-bold">Owner overview</h2>
 
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard icon={Coins} label="Collected this month" value={naira(collected)} helper="Payments received since the 1st" href="/admin/payments" />
-                <StatCard icon={Receipt} label="Still owed" value={naira(outstanding)} helper="All unpaid invoices" href="/admin/payments" />
-                <StatCard icon={PiggyBank} label="Staff expenses this month" value={naira(spent)} helper={waiting > 0 ? `Approved only · ${naira(waiting)} waiting for review` : "Approved and paid-back entries"} href="/admin/expenses" />
-                <StatCard
-                    icon={TrendingUp}
-                    label="Net after expenses"
-                    value={naira(collected - spent)}
-                    helper="Collected minus approved staff expenses"
-                    tone={collected - spent < 0 ? "alert" : "default"}
-                />
-            </div>
-
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard icon={Users} label="Active customers" value={String(active.count ?? 0)} helper="Billed and scheduled" href="/admin/customers" />
-                <StatCard icon={UserPlus} label="New this month" value={String(fresh.count ?? 0)} helper="Joined since the 1st" href="/admin/customers" />
-                <StatCard icon={UserX} label="Suspended" value={String(suspended.count ?? 0)} helper="Paused, can be reactivated" href="/admin/customers?status=suspended" />
-                <StatCard
-                    icon={CalendarCheck}
-                    label="Pickups completed"
-                    value={`${donePickups} of ${totalPickups}`}
-                    helper={totalPickups > 0 ? `${donePercent}% of this month's pickups` : "None scheduled this month"}
-                    href="/admin/tasks"
-                />
-            </div>
+            <StatStrip
+                label="Spending this month"
+                items={[
+                    {
+                        label: "Staff expenses this month",
+                        value: naira(spent),
+                        detail: waiting > 0 ? `Approved only · ${naira(waiting)} waiting for review` : "Approved and paid-back entries",
+                        href: "/admin/expenses",
+                    },
+                    {
+                        label: "Net after expenses",
+                        value: naira(collected - spent),
+                        detail: "Collected minus approved staff expenses",
+                        href: "/admin/finance",
+                        alert: collected - spent < 0,
+                    },
+                    {
+                        label: "Pickups completed",
+                        value: `${donePickups} of ${totalPickups}`,
+                        detail: totalPickups > 0 ? `${donePercent}% of this month's pickups` : "None scheduled this month",
+                        href: "/admin/tasks",
+                    },
+                ]}
+            />
+            <StatStrip
+                label="Customers this month"
+                items={[
+                    { label: "Active customers", value: String(active.count ?? 0), detail: "Billed and scheduled", href: "/admin/customers" },
+                    { label: "New this month", value: String(fresh.count ?? 0), detail: "Joined since the 1st", href: "/admin/customers" },
+                    { label: "Suspended", value: String(suspended.count ?? 0), detail: "Paused, can be reactivated", href: "/admin/customers?status=suspended" },
+                ]}
+            />
 
             <div className="grid gap-5 lg:grid-cols-2">
                 <HighlightPanel title="Needs the owner" href="/admin/admins" linkLabel="Admins">
@@ -139,8 +143,6 @@ export default async function OwnerOverview({
                     ))}
                 </HighlightPanel>
             </div>
-
-            <p className="pt-2 text-xs font-semibold uppercase tracking-[0.2em] text-white/40">Day to day</p>
         </section>
     );
 }

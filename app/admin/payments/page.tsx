@@ -19,7 +19,8 @@ import EditBillToForm from "@/components/dashboard/EditBillToForm";
 import type { BillTo } from "@/lib/billing/billTo";
 import { PAYMENT_RECEIPT_BUCKET } from "@/lib/bank-details";
 import { deletedProfileIds } from "@/lib/admin/deletedCustomers";
-import { BulkSelectProvider } from "@/components/dashboard/BulkSelect";
+import { BulkSelectProvider, BulkToolbar } from "@/components/dashboard/BulkSelect";
+import PageTabs from "@/components/dashboard/PageTabs";
 import { deleteInvoices } from "../cleanup-actions";
 import { isFullAdmin, isOwner } from "@/lib/auth/roles";
 import RegistrationFeeControls from "@/components/dashboard/RegistrationFeeControls";
@@ -412,6 +413,29 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
         />
     );
 
+    // Each link names its tab, so sorting keeps you on it.
+    const sortNav = (tab: string) => (
+        <nav aria-label="Sort invoices" className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.15em] text-white/45">Sort by</span>
+            {SORTS.map((option) => (
+                <Link
+                    key={option.key}
+                    href={option.key === "name" ? `/admin/payments#${tab}` : `/admin/payments?sort=${option.key}#${tab}`}
+                    aria-current={sort === option.key ? "page" : undefined}
+                    className={`inline-flex min-h-9 items-center rounded-full border px-3 text-xs transition ${
+                        sort === option.key
+                            ? "border-amber-400 bg-amber-400 font-semibold text-black"
+                            : "border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
+                    }`}
+                >
+                    {option.label}
+                </Link>
+            ))}
+        </nav>
+    );
+    // Ticked invoices are kept across tabs, so "all" means all of them.
+    const bulkBar = <BulkToolbar label={`Select all ${payments.length} invoices, on every tab`} />;
+
     return (
         <DashboardShell
             role="admin"
@@ -421,335 +445,364 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
             unreadCount={unreadCount}
         >
             <div className="space-y-6">
-                <div id="registration-fees" className="scroll-mt-24">
-                    <SectionCard
-                        title="Registration fees"
-                        description="The one-off fee new customers pay by bank transfer. Confirm each one when the money arrives. Tenants and existing customers are not charged."
-                    >
-                        {feeRows.length === 0 ? (
-                            <p className="text-sm text-white/55">No registration fees are waiting.</p>
-                        ) : (
-                            <div className="space-y-4">
-                                {feeReported.length > 0 && (
-                                    <p className="text-xs font-semibold uppercase tracking-[0.15em] text-amber-300">
-                                        Waiting for you to confirm ({feeReported.length})
-                                    </p>
-                                )}
-                                {feeReported.map((fee) => (
-                                    <div key={fee.profile_id} className="rounded-2xl border border-amber-300/25 bg-white/[0.03] p-4">
-                                        <p className="font-bold">{fee.full_name ?? "Unknown customer"}</p>
-                                        {canAct ? (
-                                            <div className="mt-3">
-                                                <RegistrationFeeControls
-                                                    profileId={fee.profile_id}
-                                                    paid={false}
-                                                    reported
-                                                    receiptUrl={fee.registration_fee_receipt_path ? receiptUrl.get(fee.registration_fee_receipt_path) ?? null : null}
-                                                    reportedNote={fee.registration_fee_note ?? null}
-                                                    reportedAt={fee.registration_fee_submitted_at ? formatDate(fee.registration_fee_submitted_at) : null}
-                                                    paidText=""
-                                                />
-                                            </div>
-                                        ) : (
-                                            <p className="mt-1 text-sm text-white/60">Reported as paid, waiting for an admin to confirm.</p>
-                                        )}
-                                    </div>
-                                ))}
-
-                                {feeOwing.length > 0 && (
-                                    <details className="rounded-2xl border border-white/10 bg-white/[0.02] p-4">
-                                        <summary className="cursor-pointer text-sm font-semibold text-white/80">
-                                            Not paid yet ({feeOwing.length})
-                                        </summary>
-                                        <div className="mt-4 space-y-4">
-                                            {feeOwing.map((fee) => (
-                                                <div key={fee.profile_id} className="rounded-xl border border-white/10 p-4">
-                                                    <p className="font-bold">{fee.full_name ?? "Unknown customer"}</p>
-                                                    {canAct ? (
-                                                        <div className="mt-3">
-                                                            <RegistrationFeeControls
-                                                                profileId={fee.profile_id}
-                                                                paid={false}
-                                                                reported={false}
-                                                                receiptUrl={null}
-                                                                reportedNote={null}
-                                                                reportedAt={null}
-                                                                paidText=""
-                                                            />
-                                                        </div>
-                                                    ) : (
-                                                        <p className="mt-1 text-sm text-white/60">Not paid yet.</p>
-                                                    )}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </details>
-                                )}
-                            </div>
-                        )}
-                    </SectionCard>
-                </div>
-
-                <SectionCard
-                    title="Monthly invoices"
-                    description={`Creates a ${billingMonthLabel()} invoice for every active customer that doesn't have one yet: flat ₦5,000, mini flat ₦5,000, studio apartment ₦5,000, shop ₦2,000, duplex ₦8,000, bungalow ₦7,000, terrace ₦10,000, minus any vacant units.`}
-                >
-                    <BillingActionButton run={generateAllInvoices}>Generate {billingMonthLabel()} invoices</BillingActionButton>
-                </SectionCard>
-
                 <BulkSelectProvider
                     enabled={canBulk && payments.length > 0}
                     allIds={payments.map((p) => p.id)}
                     paidIds={paidList.map((p) => p.id)}
                     action={deleteInvoices}
                     noun="invoice"
+                    toolbar={false}
                 >
-                    <nav aria-label="Sort invoices" className="mb-4 flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-[0.15em] text-white/45">Sort by</span>
-                        {SORTS.map((option) => (
-                            <Link
-                                key={option.key}
-                                href={option.key === "name" ? "/admin/payments" : `/admin/payments?sort=${option.key}`}
-                                aria-current={sort === option.key ? "page" : undefined}
-                                className={`inline-flex min-h-9 items-center rounded-full border px-3 text-xs transition ${
-                                    sort === option.key
-                                        ? "border-amber-400 bg-amber-400 font-semibold text-black"
-                                        : "border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
-                                }`}
-                            >
-                                {option.label}
-                            </Link>
-                        ))}
-                    </nav>
-
-                    <SectionCard
-                        title="Needs attention"
-                        description="Invoices with nothing paid on them yet, grouped by customer. Customers who say they have paid come first, then whoever owes the most. A part payment moves to Paid below, still flagged there."
-                    >
-                        {unpaidGroups.length === 0 ? (
-                            <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/60">
-                                Nothing is waiting for payment.
-                            </p>
-                        ) : (
-                            <GroupFilter onlyLabel="Only customers who reported a payment">
-                                {unpaidGroups.map((group) => (
-                                    <CustomerGroup
-                                        key={group.key}
-                                        name={group.name}
-                                        needs={group.reported}
-                                        searchText={searchTextOf(group.items)}
-                                        defaultOpen={group.reported > 0 || unpaidGroups.length <= 6}
-                                        header={
-                                            <div>
-                                                <p className="flex flex-wrap items-center gap-2 text-lg font-bold">
-                                                    <span className="truncate">{group.name}</span>
-                                                    {suspendedIds.has(group.key) && <SuspendedTag />}
+                    <PageTabs
+                        label="Payments"
+                        tabs={[
+                            {
+                                id: "unpaid",
+                                label: "Unpaid",
+                                badge: unpaidList.length,
+                                content: (
+                                    <>
+                                        {sortNav("unpaid")}
+                                        {bulkBar}
+                                        <SectionCard
+                                            title="Needs attention"
+                                            description="Invoices with nothing paid on them yet, grouped by customer. Customers who say they have paid come first, then whoever owes the most. A part payment moves to the Paid tab, still flagged there."
+                                        >
+                                            {unpaidGroups.length === 0 ? (
+                                                <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/60">
+                                                    Nothing is waiting for payment.
                                                 </p>
-                                                <p className="mt-0.5 text-sm text-white/55">
-                                                    {group.items.length} unpaid invoice{group.items.length === 1 ? "" : "s"} ·{" "}
-                                                    <span className="font-semibold text-amber-300">{naira(group.owed)} owed</span>
-                                                    {group.reported > 0 && (
-                                                        <span className="ml-2 rounded-full bg-sky-400/15 px-2 py-0.5 text-[11px] font-bold text-sky-300">
-                                                            payment reported
+                                            ) : (
+                                                <GroupFilter onlyLabel="Only customers who reported a payment">
+                                                    {unpaidGroups.map((group) => (
+                                                        <CustomerGroup
+                                                            key={group.key}
+                                                            name={group.name}
+                                                            needs={group.reported}
+                                                            searchText={searchTextOf(group.items)}
+                                                            defaultOpen={group.reported > 0 || unpaidGroups.length <= 6}
+                                                            header={
+                                                                <div>
+                                                                    <p className="flex flex-wrap items-center gap-2 text-lg font-bold">
+                                                                        <span className="truncate">{group.name}</span>
+                                                                        {suspendedIds.has(group.key) && <SuspendedTag />}
+                                                                    </p>
+                                                                    <p className="mt-0.5 text-sm text-white/55">
+                                                                        {group.items.length} unpaid invoice{group.items.length === 1 ? "" : "s"} ·{" "}
+                                                                        <span className="font-semibold text-amber-300">{naira(group.owed)} owed</span>
+                                                                        {group.reported > 0 && (
+                                                                            <span className="ml-2 rounded-full bg-sky-400/15 px-2 py-0.5 text-[11px] font-bold text-sky-300">
+                                                                                payment reported
+                                                                            </span>
+                                                                        )}
+                                                                    </p>
+                                                                </div>
+                                                            }
+                                                        >
+                                                            {group.items.map(renderInvoice)}
+                                                        </CustomerGroup>
+                                                    ))}
+                                                </GroupFilter>
+                                            )}
+                                        </SectionCard>
+                                    </>
+                                ),
+                            },
+                            {
+                                id: "paid",
+                                label: "Paid",
+                                badge: paidList.length,
+                                content: (
+                                    <>
+                                        {sortNav("paid")}
+                                        {bulkBar}
+                                        <SectionCard
+                                            title="Paid"
+                                            badge={
+                                                <div className="flex flex-wrap justify-end gap-2">
+                                                    {partPaidCount > 0 && (
+                                                        <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1 text-xs font-bold text-amber-300">
+                                                            {partPaidCount} part paid
                                                         </span>
                                                     )}
-                                                </p>
-                                            </div>
-                                        }
-                                    >
-                                        {group.items.map(renderInvoice)}
-                                    </CustomerGroup>
-                                ))}
-                            </GroupFilter>
-                        )}
-                    </SectionCard>
-
-                    <div className="mt-6">
-                        <SectionCard
-                            title="Paid"
-                            collapsible
-                            defaultOpen={partPaidCount > 0}
-                            badge={
-                                <div className="flex flex-wrap justify-end gap-2">
-                                    {partPaidCount > 0 && (
-                                        <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1 text-xs font-bold text-amber-300">
-                                            {partPaidCount} part paid
-                                        </span>
-                                    )}
-                                    <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">
-                                        {paidList.length} invoice{paidList.length === 1 ? "" : "s"} · {naira(paidTotal)}
-                                    </span>
-                                </div>
-                            }
-                            description={
-                                paidList.length >= PAID_LIMIT
-                                    ? `The latest ${PAID_LIMIT} settled or part-paid invoices, grouped by customer. Search to find one.`
-                                    : "Settled invoices and part payments, grouped by customer. A part payment is sorted to the top, still showing what's owed."
-                            }
-                        >
-                            {paidGroups.length === 0 ? (
-                                <p className="text-sm text-white/55">No paid invoices yet.</p>
-                            ) : (
-                                <GroupFilter>
-                                    {paidGroups.map((group) => (
-                                        <CustomerGroup
-                                            key={group.key}
-                                            name={group.name}
-                                            searchText={searchTextOf(group.items)}
-                                            defaultOpen={group.owed > 0}
-                                            header={
-                                                <div>
-                                                    <p className="flex flex-wrap items-center gap-2 text-lg font-bold">
-                                                        <span className="truncate">{group.name}</span>
-                                                        {suspendedIds.has(group.key) && <SuspendedTag />}
-                                                    </p>
-                                                    <p className="mt-0.5 text-sm text-white/55">
-                                                        {group.items.length} invoice{group.items.length === 1 ? "" : "s"} ·{" "}
-                                                        <span className="font-semibold text-emerald-300">{naira(group.total)}</span>
-                                                        {group.owed > 0 && (
-                                                            <span className="ml-2 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-bold text-amber-300">
-                                                                {naira(group.owed)} still owed
-                                                            </span>
-                                                        )}
-                                                    </p>
+                                                    <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">
+                                                        {paidList.length} invoice{paidList.length === 1 ? "" : "s"} · {naira(paidTotal)}
+                                                    </span>
                                                 </div>
                                             }
+                                            description={
+                                                paidList.length >= PAID_LIMIT
+                                                    ? `The latest ${PAID_LIMIT} settled or part-paid invoices, grouped by customer. Search to find one.`
+                                                    : "Settled invoices and part payments, grouped by customer. A part payment is sorted to the top, still showing what's owed."
+                                            }
                                         >
-                                            {group.items.map(renderInvoice)}
-                                        </CustomerGroup>
-                                    ))}
-                                </GroupFilter>
-                            )}
-                        </SectionCard>
-                    </div>
+                                            {paidGroups.length === 0 ? (
+                                                <p className="text-sm text-white/55">No paid invoices yet.</p>
+                                            ) : (
+                                                <GroupFilter>
+                                                    {paidGroups.map((group) => (
+                                                        <CustomerGroup
+                                                            key={group.key}
+                                                            name={group.name}
+                                                            searchText={searchTextOf(group.items)}
+                                                            defaultOpen={group.owed > 0}
+                                                            header={
+                                                                <div>
+                                                                    <p className="flex flex-wrap items-center gap-2 text-lg font-bold">
+                                                                        <span className="truncate">{group.name}</span>
+                                                                        {suspendedIds.has(group.key) && <SuspendedTag />}
+                                                                    </p>
+                                                                    <p className="mt-0.5 text-sm text-white/55">
+                                                                        {group.items.length} invoice{group.items.length === 1 ? "" : "s"} ·{" "}
+                                                                        <span className="font-semibold text-emerald-300">{naira(group.total)}</span>
+                                                                        {group.owed > 0 && (
+                                                                            <span className="ml-2 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+                                                                                {naira(group.owed)} still owed
+                                                                            </span>
+                                                                        )}
+                                                                    </p>
+                                                                </div>
+                                                            }
+                                                        >
+                                                            {group.items.map(renderInvoice)}
+                                                        </CustomerGroup>
+                                                    ))}
+                                                </GroupFilter>
+                                            )}
+                                        </SectionCard>
+                                    </>
+                                ),
+                            },
+                            {
+                                id: "not-registered",
+                                label: "Not registered",
+                                badge: personGroups.length,
+                                content: (
+                                    <>
+                                        {sortNav("not-registered")}
+                                        {bulkBar}
+                                        <div id="not-registered" className="scroll-mt-24">
+                                            <SectionCard
+                                                title="Not registered"
+                                                badge={
+                                                    personGroups.length > 0 ? (
+                                                        <span className="rounded-full border border-sky-400/25 bg-sky-400/10 px-3 py-1 text-xs font-bold text-sky-300">
+                                                            {personGroups.length} {personGroups.length === 1 ? "person" : "people"} · {naira(unregisteredTotals.owed)} owed
+                                                        </span>
+                                                    ) : null
+                                                }
+                                                description="Invoices for people without an account. Record their payments here as usual. Once they register, move their invoices to their customer account."
+                                            >
+                                                {personGroups.length === 0 ? (
+                                                    <p className="text-sm text-white/55">No invoices for unregistered people. Create one under New.</p>
+                                                ) : (
+                                                    <>
+                                                        <div className="mb-5 grid gap-3 sm:grid-cols-3">
+                                                            {[
+                                                                { label: "Total billed", value: naira(unregisteredTotals.billed), tone: "text-white" },
+                                                                { label: "Paid", value: naira(unregisteredTotals.paid), tone: "text-emerald-300" },
+                                                                { label: "Still owed", value: naira(unregisteredTotals.owed), tone: "text-amber-300" },
+                                                            ].map((item) => (
+                                                                <div key={item.label} className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
+                                                                    <p className="text-xs uppercase tracking-[0.15em] text-white/40">{item.label}</p>
+                                                                    <p className={`mt-1 text-xl font-bold ${item.tone}`}>{item.value}</p>
+                                                                </div>
+                                                            ))}
+                                                        </div>
 
-                    <div id="not-registered" className="mt-6 scroll-mt-24">
-                        <SectionCard
-                            title="Not registered"
-                            collapsible
-                            defaultOpen={unregisteredTotals.owed > 0}
-                            badge={
-                                personGroups.length > 0 ? (
-                                    <span className="rounded-full border border-sky-400/25 bg-sky-400/10 px-3 py-1 text-xs font-bold text-sky-300">
-                                        {personGroups.length} {personGroups.length === 1 ? "person" : "people"} · {naira(unregisteredTotals.owed)} owed
-                                    </span>
-                                ) : null
-                            }
-                            description="Invoices for people without an account. Record their payments here as usual. Once they register, move their invoices to their customer account."
-                        >
-                            {personGroups.length === 0 ? (
-                                <p className="text-sm text-white/55">No invoices for unregistered people. Create one below.</p>
-                            ) : (
-                                <>
-                                    <div className="mb-5 grid gap-3 sm:grid-cols-3">
-                                        {[
-                                            { label: "Total billed", value: naira(unregisteredTotals.billed), tone: "text-white" },
-                                            { label: "Paid", value: naira(unregisteredTotals.paid), tone: "text-emerald-300" },
-                                            { label: "Still owed", value: naira(unregisteredTotals.owed), tone: "text-amber-300" },
-                                        ].map((item) => (
-                                            <div key={item.label} className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
-                                                <p className="text-xs uppercase tracking-[0.15em] text-white/40">{item.label}</p>
-                                                <p className={`mt-1 text-xl font-bold ${item.tone}`}>{item.value}</p>
-                                            </div>
-                                        ))}
-                                    </div>
+                                                        <GroupFilter placeholder="Search by name">
+                                                            {personGroups.map((group) => {
+                                                                const match = suggestMatch(group);
 
-                                    <GroupFilter placeholder="Search by name">
-                                        {personGroups.map((group) => {
-                                            const match = suggestMatch(group);
-
-                                            return (
-                                                <CustomerGroup
-                                                    key={group.key}
-                                                    name={group.name}
-                                                    searchText={searchTextOf(group.items)}
-                                                    defaultOpen={personGroups.length <= 4}
-                                                    header={
-                                                        <div>
-                                                            <p className="truncate text-lg font-bold">{group.name}</p>
-                                                            <p className="mt-0.5 text-sm text-white/55">
-                                                                {group.items.length} invoice{group.items.length === 1 ? "" : "s"}
-                                                                {group.prepayments.length > 0 ? ` · ${group.prepayments.length} advance payment${group.prepayments.length === 1 ? "" : "s"}` : ""} ·{" "}
-                                                                <span className="font-semibold text-amber-300">{naira(group.owed)} owed</span> ·{" "}
-                                                                <span className="text-emerald-300">{naira(group.paid)} paid</span>
-                                                                {match && (
-                                                                    <span className="ml-2 rounded-full bg-sky-400/15 px-2 py-0.5 text-[11px] font-bold text-sky-300">
-                                                                        may have registered
-                                                                    </span>
-                                                                )}
+                                                                return (
+                                                                    <CustomerGroup
+                                                                        key={group.key}
+                                                                        name={group.name}
+                                                                        searchText={searchTextOf(group.items)}
+                                                                        defaultOpen={personGroups.length <= 4}
+                                                                        header={
+                                                                            <div>
+                                                                                <p className="truncate text-lg font-bold">{group.name}</p>
+                                                                                <p className="mt-0.5 text-sm text-white/55">
+                                                                                    {group.items.length} invoice{group.items.length === 1 ? "" : "s"}
+                                                                                    {group.prepayments.length > 0 ? ` · ${group.prepayments.length} advance payment${group.prepayments.length === 1 ? "" : "s"}` : ""} ·{" "}
+                                                                                    <span className="font-semibold text-amber-300">{naira(group.owed)} owed</span> ·{" "}
+                                                                                    <span className="text-emerald-300">{naira(group.paid)} paid</span>
+                                                                                    {match && (
+                                                                                        <span className="ml-2 rounded-full bg-sky-400/15 px-2 py-0.5 text-[11px] font-bold text-sky-300">
+                                                                                            may have registered
+                                                                                        </span>
+                                                                                    )}
+                                                                                </p>
+                                                                                {group.contact && <p className="mt-0.5 truncate text-xs text-white/40">{group.contact}</p>}
+                                                                            </div>
+                                                                        }
+                                                                    >
+                                                                        {canAct && <EditBillToForm invoiceIds={group.items.map((i) => i.id)} prepaymentIds={group.prepayments.map((p) => p.id)} defaults={group.details} />}
+                                                                        {canAct && (
+                                                                            <MoveToCustomerControl
+                                                                                personName={group.name}
+                                                                                invoiceIds={group.items.map((i) => i.id)}
+                                                                                prepaymentIds={group.prepayments.map((p) => p.id)}
+                                                                                customers={customerOptions.map((c) => ({ id: c.id, full_name: c.full_name }))}
+                                                                                suggested={match}
+                                                                            />
+                                                                        )}
+                                                                        <details open={group.prepayments.length > 0} className="rounded-2xl border border-white/10 bg-black/20">
+                                                                            <summary className="cursor-pointer list-none p-4 text-sm font-semibold text-emerald-300 [&::-webkit-details-marker]:hidden">
+                                                                                Advance payments ({group.prepayments.length})
+                                                                            </summary>
+                                                                            <div className="border-t border-white/10 p-4">
+                                                                                <PrepaymentForm
+                                                                                    person={{
+                                                                                        full_name: group.details.full_name,
+                                                                                        property_name: group.details.property_name,
+                                                                                        phone: group.details.phone,
+                                                                                        whatsapp_number: group.details.whatsapp_number,
+                                                                                        email: group.details.email,
+                                                                                        address: group.details.address,
+                                                                                    }}
+                                                                                    customName={group.name}
+                                                                                    monthlyCharge={0}
+                                                                                    canRecord={canAct}
+                                                                                    payments={group.prepayments.map((p) => ({
+                                                                                        id: p.id,
+                                                                                        months: p.months,
+                                                                                        amount: Number(p.amount),
+                                                                                        span: `${p.covered_months[0]}${p.covered_months.length > 1 ? ` to ${p.covered_months[p.covered_months.length - 1]}` : ""}`,
+                                                                                        paidOn: formatDate(p.paid_at),
+                                                                                        method: p.method,
+                                                                                    }))}
+                                                                                />
+                                                                            </div>
+                                                                        </details>
+                                                                        {group.items.map(renderInvoice)}
+                                                                    </CustomerGroup>
+                                                                );
+                                                            })}
+                                                        </GroupFilter>
+                                                    </>
+                                                )}
+                                            </SectionCard>
+                                        </div>
+                                    </>
+                                ),
+                            },
+                            {
+                                id: "registration-fees",
+                                label: "Registration fees",
+                                badge: feeRows.length,
+                                alert: feeReported.length > 0,
+                                content: (
+                                    <>
+                                        <div id="registration-fees" className="scroll-mt-24">
+                                            <SectionCard
+                                                title="Registration fees"
+                                                description="The one-off fee new customers pay by bank transfer. Confirm each one when the money arrives. Tenants and existing customers are not charged."
+                                            >
+                                                {feeRows.length === 0 ? (
+                                                    <p className="text-sm text-white/55">No registration fees are waiting.</p>
+                                                ) : (
+                                                    <div className="space-y-4">
+                                                        {feeReported.length > 0 && (
+                                                            <p className="text-xs font-semibold uppercase tracking-[0.15em] text-amber-300">
+                                                                Waiting for you to confirm ({feeReported.length})
                                                             </p>
-                                                            {group.contact && <p className="mt-0.5 truncate text-xs text-white/40">{group.contact}</p>}
-                                                        </div>
-                                                    }
-                                                >
-                                                    {canAct && <EditBillToForm invoiceIds={group.items.map((i) => i.id)} prepaymentIds={group.prepayments.map((p) => p.id)} defaults={group.details} />}
-                                                    {canAct && (
-                                                        <MoveToCustomerControl
-                                                            personName={group.name}
-                                                            invoiceIds={group.items.map((i) => i.id)}
-                                                            prepaymentIds={group.prepayments.map((p) => p.id)}
-                                                            customers={customerOptions.map((c) => ({ id: c.id, full_name: c.full_name }))}
-                                                            suggested={match}
-                                                        />
-                                                    )}
-                                                    <details open={group.prepayments.length > 0} className="rounded-2xl border border-white/10 bg-black/20">
-                                                        <summary className="cursor-pointer list-none p-4 text-sm font-semibold text-emerald-300 [&::-webkit-details-marker]:hidden">
-                                                            Advance payments ({group.prepayments.length})
-                                                        </summary>
-                                                        <div className="border-t border-white/10 p-4">
-                                                            <PrepaymentForm
-                                                                person={{
-                                                                    full_name: group.details.full_name,
-                                                                    property_name: group.details.property_name,
-                                                                    phone: group.details.phone,
-                                                                    whatsapp_number: group.details.whatsapp_number,
-                                                                    email: group.details.email,
-                                                                    address: group.details.address,
-                                                                }}
-                                                                customName={group.name}
-                                                                monthlyCharge={0}
-                                                                canRecord={canAct}
-                                                                payments={group.prepayments.map((p) => ({
-                                                                    id: p.id,
-                                                                    months: p.months,
-                                                                    amount: Number(p.amount),
-                                                                    span: `${p.covered_months[0]}${p.covered_months.length > 1 ? ` to ${p.covered_months[p.covered_months.length - 1]}` : ""}`,
-                                                                    paidOn: formatDate(p.paid_at),
-                                                                    method: p.method,
-                                                                }))}
-                                                            />
-                                                        </div>
-                                                    </details>
-                                                    {group.items.map(renderInvoice)}
-                                                </CustomerGroup>
-                                            );
-                                        })}
-                                    </GroupFilter>
-                                </>
-                            )}
-                        </SectionCard>
-                    </div>
+                                                        )}
+                                                        {feeReported.map((fee) => (
+                                                            <div key={fee.profile_id} className="rounded-2xl border border-amber-300/25 bg-white/[0.03] p-4">
+                                                                <p className="font-bold">{fee.full_name ?? "Unknown customer"}</p>
+                                                                {canAct ? (
+                                                                    <div className="mt-3">
+                                                                        <RegistrationFeeControls
+                                                                            profileId={fee.profile_id}
+                                                                            paid={false}
+                                                                            reported
+                                                                            receiptUrl={fee.registration_fee_receipt_path ? receiptUrl.get(fee.registration_fee_receipt_path) ?? null : null}
+                                                                            reportedNote={fee.registration_fee_note ?? null}
+                                                                            reportedAt={fee.registration_fee_submitted_at ? formatDate(fee.registration_fee_submitted_at) : null}
+                                                                            paidText=""
+                                                                        />
+                                                                    </div>
+                                                                ) : (
+                                                                    <p className="mt-1 text-sm text-white/60">Reported as paid, waiting for an admin to confirm.</p>
+                                                                )}
+                                                            </div>
+                                                        ))}
+
+                                                        {feeOwing.length > 0 && (
+                                                            <details className="rounded-2xl border border-white/10 bg-white/[0.02] p-4">
+                                                                <summary className="cursor-pointer text-sm font-semibold text-white/80">
+                                                                    Not paid yet ({feeOwing.length})
+                                                                </summary>
+                                                                <div className="mt-4 space-y-4">
+                                                                    {feeOwing.map((fee) => (
+                                                                        <div key={fee.profile_id} className="rounded-xl border border-white/10 p-4">
+                                                                            <p className="font-bold">{fee.full_name ?? "Unknown customer"}</p>
+                                                                            {canAct ? (
+                                                                                <div className="mt-3">
+                                                                                    <RegistrationFeeControls
+                                                                                        profileId={fee.profile_id}
+                                                                                        paid={false}
+                                                                                        reported={false}
+                                                                                        receiptUrl={null}
+                                                                                        reportedNote={null}
+                                                                                        reportedAt={null}
+                                                                                        paidText=""
+                                                                                    />
+                                                                                </div>
+                                                                            ) : (
+                                                                                <p className="mt-1 text-sm text-white/60">Not paid yet.</p>
+                                                                            )}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </details>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </SectionCard>
+                                        </div>
+                                    </>
+                                ),
+                            },
+                            {
+                                id: "new",
+                                label: "New",
+                                content: (
+                                    <>
+                                        <SectionCard
+                                            id="record-advance"
+                                            title="Record an advance payment"
+                                            description="For someone who paid several months upfront, a registered customer or not. A receipt is made, and no invoices are made for the months it covers."
+                                            collapsible
+                                        >
+                                            {canAct ? (
+                                                <AdvancePaymentChooser customers={customerOptions.map((c) => ({ id: c.id, full_name: c.full_name }))} knownPeople={knownPeople} />
+                                            ) : (
+                                                <p className="text-sm text-white/55">You have view-only access, so payments can&apos;t be recorded from your account.</p>
+                                            )}
+                                        </SectionCard>
+                                        <SectionCard
+                                            id="new-invoice"
+                                            title="Create a one-off invoice"
+                                            description="For anything outside the automatic monthly charge: a property for several months, a sale of recyclables, or any other service or item. For a registered customer, or for someone who isn't one."
+                                            collapsible
+                                        >
+                                            <OneOffInvoiceChooser customers={invoiceCustomers} defaultStartMonth={startMonth} stock={stockByMaterial} knownPeople={knownPeople} />
+                                        </SectionCard>
+                                        <SectionCard
+                                            title="Monthly invoices"
+                                            description={`Creates a ${billingMonthLabel()} invoice for every active customer that doesn't have one yet: flat ₦5,000, mini flat ₦5,000, studio apartment ₦5,000, shop ₦2,000, duplex ₦8,000, bungalow ₦7,000, terrace ₦10,000, minus any vacant units.`}
+                                        >
+                                            <BillingActionButton run={generateAllInvoices}>Generate {billingMonthLabel()} invoices</BillingActionButton>
+                                        </SectionCard>
+                                    </>
+                                ),
+                            },
+                        ]}
+                    />
                 </BulkSelectProvider>
-
-                <SectionCard
-                    title="Record an advance payment"
-                    description="For someone who paid several months upfront, a registered customer or not. A receipt is made, and no invoices are made for the months it covers."
-                    collapsible
-                >
-                    {canAct ? (
-                        <AdvancePaymentChooser customers={customerOptions.map((c) => ({ id: c.id, full_name: c.full_name }))} knownPeople={knownPeople} />
-                    ) : (
-                        <p className="text-sm text-white/55">You have view-only access, so payments can&apos;t be recorded from your account.</p>
-                    )}
-                </SectionCard>
-
-                <SectionCard
-                    title="Create a one-off invoice"
-                    description="For anything outside the automatic monthly charge: a property for several months, a sale of recyclables, or any other service or item. For a registered customer, or for someone who isn't one."
-                    collapsible
-                >
-                    <OneOffInvoiceChooser customers={invoiceCustomers} defaultStartMonth={startMonth} stock={stockByMaterial} knownPeople={knownPeople} />
-                </SectionCard>
             </div>
         </DashboardShell>
     );

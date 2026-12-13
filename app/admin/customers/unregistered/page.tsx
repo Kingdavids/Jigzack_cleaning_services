@@ -231,7 +231,7 @@ export default async function UnregisteredCustomersPage() {
 
                     {canEdit && (
                         <div className="mt-6">
-                            <SectionCard title="Add a person" description="They are billed from the next 25th. To also bill them now, make a one-off invoice from Payments.">
+                            <SectionCard id="add-person" title="Add a person" description="They are billed from the next 25th. To also bill them now, make a one-off invoice from Payments.">
                                 <UnregisteredCustomerForm />
                             </SectionCard>
                         </div>

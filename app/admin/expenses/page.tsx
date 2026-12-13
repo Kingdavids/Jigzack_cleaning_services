@@ -117,6 +117,7 @@ export default async function AdminExpensesPage({
 
                 {isFullAdmin(profile) && (
                     <SectionCard
+                        id="log-expense"
                         title="Log an expense"
                         description="For spending the business made itself: fuel, repairs, supplies. It is approved as you save it and counts straight away."
                         collapsible

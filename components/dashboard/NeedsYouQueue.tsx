@@ -30,7 +30,7 @@ type Props = {
 };
 
 const button = "rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-50";
-const good = `${button} bg-emerald-500 text-black hover:bg-emerald-400`;
+const good = `${button} bg-amber-400 text-black hover:bg-amber-300`;
 const neutral = `${button} border border-white/15 text-white/80 hover:bg-white/10`;
 const bad = `${button} border border-red-400/30 bg-red-500/10 text-red-300 hover:bg-red-500/20`;
 
@@ -223,7 +223,7 @@ export default function NeedsYouQueue({ fees, feeTotal, transfers, transferTotal
     const nothing = fees.length + transfers.length + expenses.length + links.length === 0;
 
     return (
-        <section aria-label="Needs you now" className="rounded-2xl border border-amber-300/25 bg-amber-300/[0.04] p-5">
+        <section aria-label="Needs you now" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
             <h2 className="mb-4 text-base font-bold tracking-tight">
                 Needs you now<span className="text-amber-300">.</span>
             </h2>

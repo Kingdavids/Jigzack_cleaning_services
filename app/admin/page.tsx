@@ -3,7 +3,8 @@ import { createClient } from "@/utils/supabase/server";
 import { requireDashboardAccess } from "@/lib/dashboard/requireDashboardAccess";
 import { formatDate, naira } from "@/lib/customer/billing";
 import DashboardShell from "@/components/dashboard/DashboardShell";
-import StatCard from "@/components/dashboard/StatCard";
+import MoneyCard from "@/components/dashboard/MoneyCard";
+import StatStrip from "@/components/dashboard/StatStrip";
 import StatusBadge from "@/components/dashboard/StatusBadge";
 import HighlightPanel, { PanelRow } from "@/components/dashboard/HighlightPanel";
 import OwnerOverview from "@/components/dashboard/OwnerOverview";
@@ -15,20 +16,6 @@ import LiveRefresh from "@/components/dashboard/LiveRefresh";
 import { billToOf } from "@/lib/billing/billTo";
 import { kgText, loadStock } from "@/lib/recyclables";
 import { loadCashflow, monthName, recyclablesProfit } from "@/lib/finance/cashflow";
-import {
-    AlertTriangle,
-    Briefcase,
-    CalendarCheck,
-    MessageSquare,
-    TrendingUp,
-    UserCheck,
-    Users,
-    Wallet,
-    Recycle,
-    Scale,
-    PiggyBank,
-    Truck,
-} from "lucide-react";
 import { TIMEZONE } from "@/lib/config/business";
 import { TIMEZONE_OFFSET } from "@/lib/config/business";
 
@@ -289,7 +276,14 @@ export default async function AdminPage() {
     // Decided on their own pages, so only counted here.
     const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
     const queueLinks: LinkItem[] = [
-        pending.length > 0 && { label: "Sign-ups to approve", detail: plural(pending.length, "person") + " waiting for you to review", href: "/admin/approvals" },
+        pending.length > 0 && {
+            label: "Sign-ups to approve",
+            detail: `${plural(pending.length, "person", "people")} waiting: ${pending
+                .slice(0, 3)
+                .map((person) => `${person.full_name ?? "New sign-up"} (${person.role ?? "customer"})`)
+                .join(", ")}${pending.length > 3 ? ` and ${pending.length - 3} more` : ""}`,
+            href: "/admin/approvals",
+        },
         unassigned > 0 && { label: "Pickups without a driver", detail: plural(unassigned, "upcoming pickup") + " not assigned yet", href: "/admin/tasks" },
         overdue > 0 && { label: "Overdue pickups", detail: plural(overdue, "pickup") + " past their date and not done", href: "/admin/tasks" },
         unreadCount > 0 && { label: "Unread messages", detail: plural(unreadCount, "message") + " in your inbox", href: "/admin/messages" },
@@ -298,6 +292,8 @@ export default async function AdminPage() {
     const owner = isOwner(profile);
     const supervisor = isViewOnlyAdmin(profile);
     const firstName = (profile.full_name ?? "").trim().split(/\s+/)[0] || "there";
+    const solidCount = unpaid.length - recyclableInvoices.length;
+    const showRecyclables = trade.sold > 0 || trade.bought > 0 || trade.costs > 0 || recyclables.table;
 
     return (
         <DashboardShell
@@ -326,144 +322,70 @@ export default async function AdminPage() {
                     canAct={isFullAdmin(profile)}
                 />
 
-                {owner && <OwnerOverview supabase={supabase} collected={collected} outstanding={outstanding} />}
-
-                {/* Solid waste and recyclables are kept apart, with the money still owed in total. */}
-                <section aria-label="Balances" className="space-y-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/40">Balances</p>
-                    <div className="grid gap-5 sm:grid-cols-3">
-                        <StatCard
-                            icon={Wallet}
-                            label="Solid waste owed"
-                            value={naira(solidOwed)}
-                            helper={`${unpaid.length - recyclableInvoices.length} unpaid invoice${unpaid.length - recyclableInvoices.length === 1 ? "" : "s"} for collection, disposal and other services`}
-                            href="/admin/payments"
-                        />
-                        <StatCard
-                            icon={Recycle}
-                            label="Recyclables owed"
-                            value={naira(recyclablesOwed)}
-                            helper={
-                                recyclables.table
-                                    ? `${recyclableInvoices.length} unpaid sale${recyclableInvoices.length === 1 ? "" : "s"} · ${kgText(recyclables.stock)} in stock`
-                                    : "Run the recyclables SQL to start tracking stock"
-                            }
-                            href="/admin/recyclables"
-                        />
-                        <StatCard
-                            icon={Scale}
-                            label="Total outstanding"
+                <section aria-label="Money this month" className="space-y-3">
+                    <h2 className="text-base font-bold">Money in {monthName(thisMonth)}</h2>
+                    <div className={`grid gap-4 ${showRecyclables ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+                        <MoneyCard label="Collected" value={naira(collected)} href="/admin/payments">
+                            {plural(paymentsThisMonth, "payment")} received
+                        </MoneyCard>
+                        <MoneyCard
+                            label="Still owed"
                             value={naira(outstanding)}
-                            helper="Solid waste owed plus recyclables owed"
                             href="/admin/payments"
-                            tone={outstanding > 0 ? "alert" : "default"}
+                            tone={outstanding > 0 ? "owed" : "plain"}
+                            lines={[
+                                { label: `Solid waste, ${plural(solidCount, "invoice")}`, value: naira(solidOwed) },
+                                { label: `Recyclables, ${plural(recyclableInvoices.length, "sale")}`, value: naira(recyclablesOwed) },
+                            ]}
                         />
+                        {showRecyclables && (
+                            <MoneyCard
+                                label={trade.profit < 0 ? "Recyclables loss" : "Recyclables profit"}
+                                value={`${trade.profit < 0 ? "−" : ""}${naira(Math.abs(trade.profit))}`}
+                                href="/admin/finance"
+                                tone={trade.profit < 0 ? "loss" : "gain"}
+                                lines={[
+                                    { label: `Sold (${plural(trade.soldCount, "payment")})`, value: naira(trade.sold) },
+                                    { label: `Bought (${plural(trade.boughtCount, "purchase")})`, value: naira(trade.bought) },
+                                    { label: "Transport, loading, gate", value: naira(trade.costs) },
+                                ]}
+                            >
+                                {recyclables.table ? `${kgText(recyclables.stock)} in stock` : "Run the recyclables SQL to start tracking stock"}
+                            </MoneyCard>
+                        )}
                     </div>
                 </section>
 
-                {(trade.sold > 0 || trade.bought > 0 || trade.costs > 0 || recyclables.table) && (
-                    <section aria-label="Recyclables profit" className="space-y-3">
-                        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/40">Recyclables profit · {monthName(thisMonth)}</p>
-                        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                            <StatCard
-                                icon={TrendingUp}
-                                label="Sold (received)"
-                                value={naira(trade.sold)}
-                                helper={`${trade.soldCount} payment${trade.soldCount === 1 ? "" : "s"} for recyclables`}
-                                href="/admin/finance"
-                            />
-                            <StatCard
-                                icon={Recycle}
-                                label="Bought"
-                                value={naira(trade.bought)}
-                                helper={`${trade.boughtCount} purchase${trade.boughtCount === 1 ? "" : "s"} of material`}
-                                href="/admin/recyclables"
-                            />
-                            <StatCard
-                                icon={Truck}
-                                label="Other costs"
-                                value={naira(trade.costs)}
-                                helper={`${trade.costsCount} for transport, loading, gate and so on`}
-                                href="/admin/recyclables"
-                            />
-                            <StatCard
-                                icon={PiggyBank}
-                                label={trade.profit < 0 ? "Loss" : "Profit"}
-                                value={`${trade.profit < 0 ? "−" : ""}${naira(Math.abs(trade.profit))}`}
-                                helper="Sold minus bought and costs, this month"
-                                href="/admin/finance"
-                                tone={trade.profit < 0 ? "alert" : "default"}
-                            />
-                        </div>
-                    </section>
-                )}
+                <StatStrip
+                    label="Operations"
+                    items={[
+                        {
+                            label: "Today's pickups",
+                            value: String(todayTasks.length),
+                            detail:
+                                todayTasks.length === 0
+                                    ? "None scheduled"
+                                    : `${todayDone} done · ${todayRunning} in progress · ${todayTasks.length - todayDone - todayRunning} waiting`,
+                            href: "/admin/tasks",
+                        },
+                        { label: "Overdue", value: String(overdue), detail: "Past their date, not done", href: "/admin/tasks", alert: overdue > 0 },
+                        { label: "No driver", value: String(unassigned), detail: "Upcoming pickups", href: "/admin/tasks", alert: unassigned > 0 },
+                        {
+                            label: "Customers",
+                            value: String(customers.length),
+                            detail: `${plural(estates, "estate")} · ${withVacancies} with vacant units`,
+                            href: "/admin/customers",
+                        },
+                        {
+                            label: "Employees",
+                            value: String(employeesRes.count ?? 0),
+                            detail: `${plural(invitesRes.count ?? 0, "invite")} not used yet`,
+                            href: "/admin/employees",
+                        },
+                    ]}
+                />
 
-                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                    <StatCard
-                        icon={UserCheck}
-                        label="Pending approvals"
-                        value={String(pending.length)}
-                        helper={pending.length > 0 ? "People waiting for you to review" : "Nobody is waiting"}
-                        href="/admin/approvals"
-                        tone={pending.length > 0 ? "alert" : "default"}
-                    />
-                    <StatCard
-                        icon={Users}
-                        label="Customers"
-                        value={String(customers.length)}
-                        helper={`${estates} estate${estates === 1 ? "" : "s"} · ${withVacancies} with vacant units`}
-                        href="/admin/customers"
-                    />
-                    <StatCard
-                        icon={Briefcase}
-                        label="Employees"
-                        value={String(employeesRes.count ?? 0)}
-                        helper={`${invitesRes.count ?? 0} invite${invitesRes.count === 1 ? "" : "s"} not used yet`}
-                        href="/admin/employees"
-                    />
-                    <StatCard
-                        icon={MessageSquare}
-                        label="Unread messages"
-                        value={String(unreadCount)}
-                        helper={unreadCount > 0 ? "Waiting in your inbox" : "Inbox is clear"}
-                        href="/admin/messages"
-                        tone={unreadCount > 0 ? "alert" : "default"}
-                    />
-
-                    <StatCard
-                        icon={CalendarCheck}
-                        label="Today's pickups"
-                        value={String(todayTasks.length)}
-                        helper={
-                            todayTasks.length === 0
-                                ? "None scheduled for today"
-                                : `${todayDone} done · ${todayRunning} in progress · ${todayTasks.length - todayDone - todayRunning} waiting`
-                        }
-                        href="/admin/tasks"
-                    />
-                    <StatCard
-                        icon={AlertTriangle}
-                        label="Needs attention"
-                        value={String(overdue + unassigned)}
-                        helper={`${overdue} overdue · ${unassigned} upcoming without a driver`}
-                        href="/admin/tasks"
-                        tone={overdue + unassigned > 0 ? "alert" : "default"}
-                    />
-                    <StatCard
-                        icon={Wallet}
-                        label="Outstanding balance"
-                        value={naira(outstanding)}
-                        helper={`${unpaid.length} unpaid invoice${unpaid.length === 1 ? "" : "s"}`}
-                        href="/admin/payments"
-                    />
-                    <StatCard
-                        icon={TrendingUp}
-                        label="Collected this month"
-                        value={naira(collected)}
-                        helper={`${paymentsThisMonth} payment${paymentsThisMonth === 1 ? "" : "s"} received`}
-                        href="/admin/payments"
-                    />
-                </div>
+                {owner && <OwnerOverview supabase={supabase} collected={collected} />}
 
                 <div className="grid gap-5 lg:grid-cols-2">
                     <HighlightPanel
@@ -479,23 +401,6 @@ export default async function AdminPage() {
                                 primary={task.customer?.full_name ?? task.title}
                                 secondary={`${formatDate(task.scheduled_date)} · ${task.employee?.full_name ?? "No driver yet"}`}
                                 aside={<StatusBadge status={(task.status ?? "pending").replace(" ", "_")} />}
-                            />
-                        ))}
-                    </HighlightPanel>
-
-                    <HighlightPanel
-                        title="Awaiting approval"
-                        href="/admin/approvals"
-                        linkLabel="Review"
-                        empty={pending.length === 0 ? "No one is waiting for approval." : undefined}
-                    >
-                        {pending.slice(0, 5).map((person) => (
-                            <PanelRow
-                                key={person.id}
-                                href="/admin/approvals"
-                                primary={person.full_name ?? "New sign-up"}
-                                secondary={person.created_at ? `Signed up ${formatDate(person.created_at)}` : undefined}
-                                aside={<span className="capitalize text-white/60">{person.role ?? "customer"}</span>}
                             />
                         ))}
                     </HighlightPanel>
@@ -520,44 +425,46 @@ export default async function AdminPage() {
                         ))}
                     </HighlightPanel>
 
-                    <HighlightPanel
-                        title="Latest photos"
-                        href="/admin/uploads"
-                        linkLabel="All uploads"
-                        empty={recentPhotos.length === 0 ? "No photos uploaded yet." : undefined}
-                    >
-                        <p className="mb-3 text-xs text-white/50">
-                            {photosRes.count ?? 0} new in the last 7 days
-                        </p>
-                        <div className="grid grid-cols-3 gap-2">
-                            {recentPhotos.map((photo) =>
-                                photo.image_url ? (
-                                    <Link
-                                        key={photo.id}
-                                        href="/admin/uploads"
-                                        className="group relative block aspect-square overflow-hidden rounded-lg border border-white/10"
-                                    >
-                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                        <img
-                                            src={photo.image_url}
-                                            alt={photo.task_title ?? "Task photo"}
-                                            loading="lazy"
-                                            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                                        />
-                                        {photo.photo_type && (
-                                            <span
-                                                className={`absolute left-1 top-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase text-white ${
-                                                    photo.photo_type === "after" ? "bg-emerald-500" : "bg-sky-500"
-                                                }`}
-                                            >
-                                                {photo.photo_type}
-                                            </span>
-                                        )}
-                                    </Link>
-                                ) : null
-                            )}
-                        </div>
-                    </HighlightPanel>
+                    <div className="lg:col-span-2">
+                        <HighlightPanel
+                            title="Latest photos"
+                            href="/admin/uploads"
+                            linkLabel="All uploads"
+                            empty={recentPhotos.length === 0 ? "No photos uploaded yet." : undefined}
+                        >
+                            <p className="mb-3 text-xs text-white/50">
+                                {photosRes.count ?? 0} new in the last 7 days
+                            </p>
+                            <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
+                                {recentPhotos.map((photo) =>
+                                    photo.image_url ? (
+                                        <Link
+                                            key={photo.id}
+                                            href="/admin/uploads"
+                                            className="group relative block aspect-square overflow-hidden rounded-lg border border-white/10"
+                                        >
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img
+                                                src={photo.image_url}
+                                                alt={photo.task_title ?? "Task photo"}
+                                                loading="lazy"
+                                                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                                            />
+                                            {photo.photo_type && (
+                                                <span
+                                                    className={`absolute left-1 top-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase text-white ${
+                                                        photo.photo_type === "after" ? "bg-emerald-500" : "bg-sky-500"
+                                                    }`}
+                                                >
+                                                    {photo.photo_type}
+                                                </span>
+                                            )}
+                                        </Link>
+                                    ) : null
+                                )}
+                            </div>
+                        </HighlightPanel>
+                    </div>
                 </div>
             </div>
         </DashboardShell>
