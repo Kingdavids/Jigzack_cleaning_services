@@ -8,9 +8,10 @@ export const isPastDate = (date: string | null | undefined) => Boolean(date) && 
 
 // What to call a task's state to people. "pending" with someone on it is
 // "assigned", and a finished pickup is "serviced".
-export function taskDisplayStatus(status: string | null | undefined, hasEmployee: boolean) {
+export function taskDisplayStatus(status: string | null | undefined, hasEmployee: boolean, enRoute = false) {
     const value = (status ?? "pending").toLowerCase();
 
+    if (value === "pending" && enRoute) return "on_the_way";
     if (value === "pending" && hasEmployee) return "assigned";
     if (value === "completed") return "serviced";
 
@@ -146,4 +147,98 @@ export function splitAssignable(tasks: AssignableTask[], today: string) {
     }
 
     return { ids, skipped };
+}
+
+export type RouteTask = {
+    id: string;
+    title: string;
+    status: string | null;
+    scheduled_date: string | null;
+    en_route_at?: string | null;
+    route_order?: number | null;
+    created_at?: string | null;
+};
+
+const BIG = 1_000_000_000;
+
+// The order an employee does the day in: the position they set (by skipping a
+// stop), then the order the pickups were assigned in.
+const byRoute = (a: RouteTask, b: RouteTask) =>
+    (a.route_order ?? BIG) - (b.route_order ?? BIG) || (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id);
+
+// An employee's day as a short workflow: the stop they are at now, the one they
+// are heading to, the one that is next, and what comes after. Only pickups
+// dated today are on the route.
+export function buildRoute<T extends RouteTask>(tasks: T[], today: string) {
+    const todays = tasks.filter((t) => t.scheduled_date === today);
+    const open = todays.filter((t) => (t.status ?? "pending") !== "completed" && t.status !== "declined");
+    const waiting = open.filter((t) => (t.status ?? "pending") === "pending");
+    const onTheWay = waiting.find((t) => t.en_route_at) ?? null;
+    const queue = waiting.filter((t) => !t.en_route_at).sort(byRoute);
+
+    return {
+        serving: open.find((t) => t.status === "in progress") ?? null,
+        onTheWay,
+        next: queue[0] ?? null,
+        later: queue.slice(1),
+        doneToday: todays.filter((t) => t.status === "completed").length,
+    };
+}
+
+// The queue with one stop moved to the end, for "skip for now".
+export function skipToEnd(ids: string[], id: string) {
+    return ids.includes(id) ? [...ids.filter((x) => x !== id), id] : ids;
+}
+
+// A stop as the route card shows it.
+// canBeTold is false when no customer account is linked, so no alert can go out.
+export type RouteStop = { id: string; title: string; name: string; address: string; landmark: string | null; phone: string | null; canBeTold: boolean };
+
+export function routeStop(task: { id: string; title: string }, customer: TaskCustomer | undefined): RouteStop {
+    return {
+        id: task.id,
+        title: task.title,
+        name: customer ? customer.full_name?.trim() || "the customer" : task.title,
+        address: [customer?.address, customer?.lga].filter(Boolean).join(", "),
+        landmark: customer?.landmark ?? null,
+        phone: customer?.phone ?? customer?.whatsapp_number ?? null,
+        canBeTold: Boolean(customer),
+    };
+}
+
+export type RouteView = {
+    serving: RouteStop | null;
+    onTheWay: RouteStop | null;
+    next: RouteStop | null;
+    later: RouteStop[];
+    doneToday: number;
+};
+
+// Today's route for the signed-in employee, ready for the card. Only today's
+// pickups are read, so a long history can't push them past the database's row
+// limit. Null until supabase/on-the-way-2026-10.sql has been run.
+export async function loadTodayRoute(supabase: SupabaseClient): Promise<RouteView | null> {
+    const today = todayLagos();
+    const { data, error } = await supabase
+        .from("tasks")
+        .select("id, title, status, scheduled_date, en_route_at, route_order, created_at")
+        .eq("scheduled_date", today);
+
+    if (error) {
+        if (!/en_route_at|route_order/.test(error.message)) console.error("loadTodayRoute error:", error.message);
+        return null;
+    }
+
+    const route = buildRoute((data ?? []) as RouteTask[], today);
+    const shown = [route.serving, route.onTheWay, route.next, ...route.later].filter((t): t is RouteTask => Boolean(t));
+    const customers = await loadTaskCustomers(supabase, shown.map((t) => t.id));
+    const stop = (task: RouteTask) => routeStop(task, customers.get(task.id));
+
+    return {
+        serving: route.serving && stop(route.serving),
+        onTheWay: route.onTheWay && stop(route.onTheWay),
+        next: route.next && stop(route.next),
+        later: route.later.map(stop),
+        doneToday: route.doneToday,
+    };
 }

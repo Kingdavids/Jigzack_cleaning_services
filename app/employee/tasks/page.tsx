@@ -11,10 +11,13 @@ import TaskServiceButtons from "@/components/dashboard/TaskServiceButtons";
 import MoveToNextDayButton from "@/components/dashboard/MoveToNextDayButton";
 import { moveMyTaskToNextDay } from "@/app/employee/actions";
 import { sendMessageToCustomer } from "@/lib/messaging-actions";
-import { loadTaskCustomers, loadTaskTeams, taskDisplayStatus, type TaskCustomer } from "@/lib/tasks";
+import { loadTaskCustomers, loadTaskTeams, loadTodayRoute, taskDisplayStatus, type TaskCustomer } from "@/lib/tasks";
+import LiveRefresh from "@/components/dashboard/LiveRefresh";
+import TodayRoute from "@/components/dashboard/TodayRoute";
 
 type TaskRow = {
     id: string;
+    en_route_at?: string | null;
     title: string;
     status: string | null;
     priority: string | null;
@@ -169,9 +172,10 @@ export default async function EmployeeTasksPage({
     const allTasks: TaskRow[] = taskData ?? [];
     const tasks = allTasks.filter((t) => matchesFilter(t, filter));
     const taskIds = tasks.map((t) => t.id);
-    const [teams, customers] = await Promise.all([
+    const [teams, customers, route] = await Promise.all([
         loadTaskTeams(supabase, taskIds),
         loadTaskCustomers(supabase, taskIds),
+        loadTodayRoute(supabase),
     ]);
 
     const { data: uploadsData } = taskIds.length
@@ -196,6 +200,13 @@ export default async function EmployeeTasksPage({
             subtitle="Live overview of your service work orders."
             unreadCount={unreadCount}
         >
+            <LiveRefresh tables={["tasks"]} />
+            {route && (
+                <div className="mb-6">
+                    <TodayRoute route={route} />
+                </div>
+            )}
+
             <SectionCard title="Assigned Tasks" description="Tap a task to see the customer's details, message them and add photos.">
                 <nav aria-label="Filter tasks" className="mb-4 flex flex-wrap gap-2">
                     {FILTERS.map((f) => {
@@ -234,6 +245,7 @@ export default async function EmployeeTasksPage({
                             return (
                                 <details
                                     key={task.id}
+                                    id={`task-${task.id}`}
                                     open={inProgress}
                                     className="group rounded-xl border border-white/10 bg-white/[0.03]"
                                 >
@@ -241,7 +253,7 @@ export default async function EmployeeTasksPage({
                                         <div className="min-w-0 flex-1">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <p className="text-lg font-bold">{task.title}</p>
-                                                <StatusBadge status={taskDisplayStatus(task.status, true)} />
+                                                <StatusBadge status={taskDisplayStatus(task.status, true, Boolean(task.en_route_at))} />
                                             </div>
 
                                             <p className="mt-1 text-sm text-white/60">
