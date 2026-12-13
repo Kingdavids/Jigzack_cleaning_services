@@ -8,6 +8,7 @@ import SectionCard from "@/components/dashboard/SectionCard";
 import StatusBadge from "@/components/dashboard/StatusBadge";
 import ServicePhotos, { type ServicePhoto } from "@/components/dashboard/ServicePhotos";
 import { loadTaskTeams, taskDisplayStatus, teamNames } from "@/lib/tasks";
+import LiveRefresh from "@/components/dashboard/LiveRefresh";
 import PropertySwitcher from "@/components/dashboard/PropertySwitcher";
 import { ACTIVE_PROPERTY_COOKIE, loadMyProperties, resolveActiveProperty } from "@/lib/dashboard/propertyLinks";
 
@@ -21,6 +22,7 @@ type TaskRow = {
     started_at: string | null;
     completed_at: string | null;
     created_at: string;
+    en_route_at?: string | null;
 };
 
 type UploadRow = ServicePhoto & { task_id: string | null };
@@ -66,7 +68,7 @@ export default async function CustomerSchedulePage({ searchParams }: { searchPar
             ? Promise.resolve([] as TaskRow[])
             : supabase
                 .from("tasks")
-                .select("id, title, status, scheduled_date, zone, employee_id, started_at, completed_at, created_at")
+                .select("*")
                 .eq("customer_id", activeProfileId)
                 .order("scheduled_date", { ascending: true })
                 .limit(300)
@@ -120,6 +122,8 @@ export default async function CustomerSchedulePage({ searchParams }: { searchPar
             subtitle="Your pickup calendar and photos from every service day."
             unreadCount={unreadCount}
         >
+            {/* A crew setting off for this customer shows here without a reload. */}
+            <LiveRefresh tables={["tasks"]} />
             <div className="space-y-6">
                 {myProperties.length > 1 && (
                     <div className="flex justify-end">
@@ -215,7 +219,7 @@ export default async function CustomerSchedulePage({ searchParams }: { searchPar
                                                                     )}
                                                                 </div>
                                                             </div>
-                                                            <StatusBadge status={taskDisplayStatus(task.status, Boolean(task.employee_id))} />
+                                                            <StatusBadge status={taskDisplayStatus(task.status, Boolean(task.employee_id), Boolean(task.en_route_at))} />
                                                         </div>
                                                     );
                                                 })}

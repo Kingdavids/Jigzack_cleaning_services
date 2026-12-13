@@ -2,6 +2,9 @@ import { requireDashboardAccess } from "@/lib/dashboard/requireDashboardAccess";
 import { Truck, ClipboardList, CheckCircle2, AlertTriangle } from "lucide-react";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import StatCard from "@/components/dashboard/StatCard";
+import TodayRoute from "@/components/dashboard/TodayRoute";
+import LiveRefresh from "@/components/dashboard/LiveRefresh";
+import { loadTodayRoute } from "@/lib/tasks";
 
 type TaskRow = {
     status: string | null;
@@ -19,6 +22,7 @@ export default async function EmployeePage() {
     const completed = tasks.filter((t) => (t.status ?? "").toLowerCase() === "completed").length;
     const pending = tasks.filter((t) => (t.status ?? "").toLowerCase() !== "completed").length;
     const highPriority = tasks.filter((t) => (t.priority ?? "").toLowerCase() === "high").length;
+    const route = await loadTodayRoute(supabase);
     const firstName = (profile.full_name ?? "").trim().split(/\s+/)[0] || "there";
 
     return (
@@ -29,6 +33,13 @@ export default async function EmployeePage() {
             subtitle={`Welcome back, ${firstName}. Track pickups, upload photos, and stay in touch with admin.`}
             unreadCount={unreadCount}
         >
+            <LiveRefresh tables={["tasks"]} />
+            {route && (
+                <div className="mb-6">
+                    <TodayRoute route={route} />
+                </div>
+            )}
+
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
                 <StatCard
                     icon={Truck}

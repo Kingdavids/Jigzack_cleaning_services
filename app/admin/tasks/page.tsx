@@ -30,6 +30,7 @@ type TaskRow = {
     customer_id: string | null;
     employee_id: string | null;
     auto_generated: boolean;
+    en_route_at?: string | null;
     customer: ProfileRef;
     employee: ProfileRef;
 };
@@ -73,7 +74,7 @@ export default async function AdminTasksPage() {
     }
 
     const columns =
-        "id, title, status, scheduled_date, zone, customer_id, employee_id, auto_generated, customer:profiles!tasks_customer_id_fkey(full_name), employee:profiles!tasks_employee_id_fkey(full_name)";
+        "*, customer:profiles!tasks_customer_id_fkey(full_name), employee:profiles!tasks_employee_id_fkey(full_name)";
 
     // Work still to do, soonest first. Serviced work is loaded separately, so a long
     // history never pushes upcoming pickups out of the list.
@@ -166,7 +167,7 @@ export default async function AdminTasksPage() {
                 </div>
 
                 <div className="self-start">
-                    <StatusBadge status={taskDisplayStatus(task.status, Boolean(task.employee_id))} />
+                    <StatusBadge status={taskDisplayStatus(task.status, Boolean(task.employee_id), Boolean(task.en_route_at))} />
                 </div>
             </div>
 

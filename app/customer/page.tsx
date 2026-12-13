@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { CalendarCheck, CalendarClock, CreditCard, Repeat } from "lucide-react";
+import { CalendarCheck, CalendarClock, CreditCard, Repeat, Truck } from "lucide-react";
 import { requireDashboardAccess } from "@/lib/dashboard/requireDashboardAccess";
 import { formatDate, naira, resolveBilling } from "@/lib/customer/billing";
 import { balanceOf, loadWithPaid } from "@/lib/billing/balance";
@@ -27,6 +27,7 @@ type TaskRow = {
     zone: string | null;
     employee_id?: string | null;
     completed_at: string | null;
+    en_route_at?: string | null;
 };
 
 function DetailList({ items }: { items: { label: string; value: React.ReactNode }[] }) {
@@ -70,7 +71,7 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
             ? Promise.resolve([] as TaskRow[])
             : supabase
                 .from("tasks")
-                .select("id, title, status, scheduled_date, zone, employee_id, completed_at")
+                .select("*")
                 .eq("customer_id", activeProfileId)
                 .order("scheduled_date", { ascending: true })
                 .limit(200)
@@ -101,6 +102,8 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
         .filter((t) => !["completed", "declined"].includes((t.status ?? "pending").toLowerCase()))
         .sort((a, b) => (a.scheduled_date ?? "9999").localeCompare(b.scheduled_date ?? "9999"));
 
+    // A pickup today that the crew has set off for.
+    const onTheWayNow = upcoming.some((t) => t.scheduled_date === today && (t.status ?? "pending") === "pending" && t.en_route_at);
     const nextPickups = upcoming.filter((t) => t.scheduled_date && t.scheduled_date >= today).slice(0, 3);
     const lastService = completed[0] ?? null;
 
@@ -148,6 +151,17 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
             {/* Pickups and invoices change on the admin side; this keeps the figures here in step. */}
             <LiveRefresh tables={["tasks", "payments"]} />
             <div className="space-y-6">
+                {/* Shown only while a crew member has said they are heading to this customer. */}
+                {onTheWayNow && (
+                    <div className="flex items-center gap-3 rounded-2xl border border-amber-300/40 bg-amber-300/10 px-5 py-4">
+                        <Truck className="h-6 w-6 shrink-0 text-amber-300" />
+                        <div>
+                            <p className="font-bold text-amber-200">Your crew is on the way</p>
+                            <p className="text-sm text-white/70">Please make sure your waste is out and ready for pickup.</p>
+                        </div>
+                    </div>
+                )}
+
                 {combinedOutstanding !== null && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm">
                         <span className="text-white/60">
@@ -418,7 +432,7 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
                                                 {task.zone ? ` · ${task.zone}` : ""}
                                             </p>
                                         </div>
-                                        <StatusBadge status={taskDisplayStatus(task.status, Boolean(task.employee_id))} />
+                                        <StatusBadge status={taskDisplayStatus(task.status, Boolean(task.employee_id), Boolean(task.en_route_at))} />
                                     </div>
                                 ))}
                             </div>
