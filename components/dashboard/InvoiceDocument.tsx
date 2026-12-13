@@ -41,8 +41,8 @@ export default function InvoiceDocument({
     basePath: "/customer" | "/admin";
     // Set on the admin side: who the customer is, shown in a "preview" strip.
     previewFor?: string | null;
-    // Older invoices on the same account that still have money owing. Listed
-    // under this invoice's own figures so the total to pay is clear.
+    // Older invoices on the same account that still have money owing. They are
+    // added into this invoice's arrears and total, and listed underneath.
     earlierUnpaid?: UnpaidInvoice[];
 }) {
     const amount = Number(invoice.amount ?? 0);
@@ -70,6 +70,10 @@ export default function InvoiceDocument({
 
     const earlierTotal = earlierUnpaid.reduce((sum, item) => sum + item.balance, 0);
     const hasEarlier = earlierUnpaid.length > 0;
+    // What the customer is asked for: this invoice plus anything left from before.
+    const allArrears = arrears + earlierTotal;
+    const grandTotal = total + earlierTotal;
+    const due = balance + earlierTotal;
 
     return (
         <div className="doc-page min-h-screen bg-neutral-100 px-4 py-6 text-black print:bg-white">
@@ -137,7 +141,7 @@ export default function InvoiceDocument({
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-[1fr_15rem]">
-                        {balance > 0 ? (
+                        {due > 0 ? (
                             <PaymentDetailsBlock reference={number} />
                         ) : (
                             <div className="rounded-lg border border-emerald-700/40 bg-white/60 p-3 text-xs font-semibold text-emerald-800">
@@ -152,13 +156,13 @@ export default function InvoiceDocument({
                             </div>
                             <div className="flex justify-between border-b border-black/15 pb-1.5">
                                 <span>Arrears</span>
-                                <span>{naira(arrears)}</span>
+                                <span>{naira(allArrears)}</span>
                             </div>
                             {paid > 0 && (
                                 <>
                                     <div className="flex justify-between border-b border-black/15 pb-1.5 font-semibold">
                                         <span>Total</span>
-                                        <span>{naira(total)}</span>
+                                        <span>{naira(grandTotal)}</span>
                                     </div>
                                     <div className="flex justify-between border-b border-black/15 pb-1.5 text-emerald-800">
                                         <span>Paid so far</span>
@@ -166,9 +170,9 @@ export default function InvoiceDocument({
                                     </div>
                                 </>
                             )}
-                            <div className={`flex justify-between font-bold ${hasEarlier ? "text-sm" : "text-base"}`}>
-                                <span>{hasEarlier ? "Due on this invoice" : paid > 0 ? "Balance due" : "Total due"}</span>
-                                <span>{naira(paid > 0 ? balance : total)}</span>
+                            <div className="flex justify-between text-base font-bold">
+                                <span>{paid > 0 ? "Balance due" : "Total due"}</span>
+                                <span>{naira(paid > 0 ? due : grandTotal)}</span>
                             </div>
                         </div>
                     </div>
@@ -176,7 +180,7 @@ export default function InvoiceDocument({
                     {hasEarlier && (
                         <div className="overflow-x-auto rounded-lg border border-black/15">
                             <p className="bg-white/60 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.15em] text-black/55">
-                                Earlier invoices not yet paid
+                                Arrears: earlier invoices not yet paid
                             </p>
                             <table className="min-w-full text-left text-xs">
                                 <thead className="bg-white/40">
@@ -198,16 +202,11 @@ export default function InvoiceDocument({
                                         <td className="px-3 py-1.5 text-right">{naira(item.balance)}</td>
                                     </tr>
                                 ))}
-                                <tr className="border-t border-black/10">
-                                    <td className="px-3 py-1.5">{month}</td>
-                                    <td className="px-3 py-1.5">{number} (this invoice)</td>
-                                    <td className="px-3 py-1.5 text-right">{naira(balance)}</td>
-                                </tr>
                                 </tbody>
                             </table>
-                            <div className="flex justify-between border-t border-black/20 bg-white/60 px-3 py-2 text-base font-bold">
-                                <span>Total to pay now (all unpaid invoices)</span>
-                                <span>{naira(earlierTotal + balance)}</span>
+                            <div className="flex justify-between border-t border-black/20 bg-white/60 px-3 py-2 font-bold">
+                                <span>Owed from earlier invoices</span>
+                                <span>{naira(earlierTotal)}</span>
                             </div>
                         </div>
                     )}
@@ -264,7 +263,7 @@ export default function InvoiceDocument({
                             targetId="invoice-sheet"
                             fileName={`${BUSINESS.shortName}-invoice-${number}`}
                             title={`${BUSINESS.shortName} invoice ${number}`}
-                            shareText={`${BUSINESS.name} invoice ${number} for ${month}: ${naira(balance > 0 ? balance : total)} ${balance > 0 ? "due" : "(paid)"}.`}
+                            shareText={`${BUSINESS.name} invoice ${number} for ${month}: ${naira(due > 0 ? due : total)} ${due > 0 ? "due" : "(paid)"}.`}
                             printLabel="Print invoice"
                         />
                     </div>

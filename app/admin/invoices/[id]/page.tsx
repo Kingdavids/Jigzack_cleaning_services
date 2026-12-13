@@ -4,6 +4,7 @@ import { getUserProfile } from "@/lib/auth/getUserProfile";
 import { loadInstallments, loadUnpaidInvoices } from "@/lib/billing/balance";
 import InvoiceDocument from "@/components/dashboard/InvoiceDocument";
 import { billToOf } from "@/lib/billing/billTo";
+import { loadUnregisteredArrears } from "@/lib/billing/unregistered";
 
 // What the customer sees for this invoice, opened from the admin side. It is
 // the same document, read only.
@@ -35,7 +36,7 @@ export default async function AdminInvoicePreviewPage({
     const installments = await loadInstallments(supabase, [invoice.id]);
     const earlierUnpaid = invoice.customer_id
         ? (await loadUnpaidInvoices(supabase, invoice.customer_id)).filter((other) => other.id !== invoice.id && other.created_at < invoice.created_at)
-        : [];
+        : await loadUnregisteredArrears(supabase, invoice);
 
     return (
         <InvoiceDocument
