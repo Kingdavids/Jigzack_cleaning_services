@@ -5,6 +5,7 @@ import { UserRole } from "@/lib/dashboard-types";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import OpenFromHash from "./OpenFromHash";
+import PhoneTabBar from "./PhoneTabBar";
 
 interface DashboardShellProps {
     role: UserRole;
@@ -41,11 +42,14 @@ export default function DashboardShell({
                         onOpenMenu={() => setMobileNavOpen(true)}
                     />
 
-                    <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">
+                    <main className={`flex-1 px-4 py-6 md:px-6 lg:px-8 ${role === "employee" ? "" : "pb-24 lg:pb-6"}`}>
                         <div className="mx-auto max-w-7xl space-y-5">{children}</div>
                     </main>
                 </div>
             </div>
+            {role !== "employee" && (
+                <PhoneTabBar role={role} unreadCount={unreadCount} onMore={role === "admin" ? () => setMobileNavOpen(true) : undefined} />
+            )}
         </div>
     );
 }

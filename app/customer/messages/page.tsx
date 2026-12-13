@@ -8,7 +8,12 @@ import SendMessageForm from "@/components/dashboard/SendMessageForm";
 import MessageThreadList, { type MessageRow } from "@/components/dashboard/MessageThreadList";
 import { BUSINESS } from "@/lib/config/business";
 
-export default async function CustomerMessagesPage() {
+// Links from the home page can start a message with its subject filled in.
+const TOPICS: Record<string, string> = { "missed-pickup": "Missed pickup" };
+
+export default async function CustomerMessagesPage({ searchParams }: { searchParams: Promise<{ topic?: string }> }) {
+    const { topic } = await searchParams;
+    const subject = topic && Object.hasOwn(TOPICS, topic) ? TOPICS[topic] : undefined;
     const { profile, supabase, unreadCount } = await requireDashboardAccess("customer");
 
     const messagesData = await loadMessages((select) =>
@@ -43,21 +48,25 @@ export default async function CustomerMessagesPage() {
                         deleteAction={deleteMessage}
                     />
 
-                    <SendMessageForm action={sendMessageToAdmin} label="Send a message to Admin">
-                        <input
-                            name="subject"
-                            placeholder="Subject"
-                            required
-                            className="h-11 w-full rounded-xl border border-white/10 bg-white/8 px-3 text-sm text-white outline-none placeholder:text-white/30"
-                        />
+                    <div id="new-message" className="scroll-mt-24">
+                        <SendMessageForm action={sendMessageToAdmin} label="Send a message to Admin">
+                            <input
+                                name="subject"
+                                placeholder="Subject"
+                                key={subject ?? "blank"}
+                                defaultValue={subject}
+                                required
+                                className="h-11 w-full rounded-xl border border-white/10 bg-white/8 px-3 text-sm text-white outline-none placeholder:text-white/30"
+                            />
 
-                        <textarea
-                            name="body"
-                            placeholder="Message"
-                            required
-                            className="min-h-[90px] w-full rounded-xl border border-white/10 bg-white/8 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30"
-                        />
-                    </SendMessageForm>
+                            <textarea
+                                name="body"
+                                placeholder="Message"
+                                required
+                                className="min-h-[90px] w-full rounded-xl border border-white/10 bg-white/8 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30"
+                            />
+                        </SendMessageForm>
+                    </div>
 
                     {teamError ? null : team.length === 0 ? (
                         <p className="rounded-xl border border-white/10 bg-black/20 p-4 text-sm text-white/50">

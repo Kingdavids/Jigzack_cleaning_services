@@ -49,7 +49,7 @@ export default function Navbar() {
                         <ThemeToggle />
                         <Link
                             href="/auth"
-                            className="hidden rounded-xl bg-amber-500 px-5 py-2 font-semibold text-black shadow-lg transition hover:bg-amber-300 md:inline-block"
+                            className="hidden rounded-xl bg-amber-400 px-5 py-2 font-semibold text-black shadow-lg transition hover:bg-amber-300 md:inline-block"
                         >
                             Get started
                         </Link>
@@ -89,7 +89,7 @@ export default function Navbar() {
                         <Link
                             href="/auth"
                             onClick={() => setOpen(false)}
-                            className="block rounded-xl bg-amber-500 px-5 py-2.5 text-center font-semibold text-black shadow-lg transition hover:bg-amber-300"
+                            className="block rounded-xl bg-amber-400 px-5 py-2.5 text-center font-semibold text-black shadow-lg transition hover:bg-amber-300"
                         >
                             Get started
                         </Link>

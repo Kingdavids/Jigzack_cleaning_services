@@ -4,6 +4,7 @@ import { requireDashboardAccess } from "@/lib/dashboard/requireDashboardAccess";
 import { formatDate, naira } from "@/lib/customer/billing";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import MoneyCard from "@/components/dashboard/MoneyCard";
+import { CollectCard, TodayPickupsLine } from "@/components/dashboard/CollectCard";
 import StatStrip from "@/components/dashboard/StatStrip";
 import StatusBadge from "@/components/dashboard/StatusBadge";
 import HighlightPanel, { PanelRow } from "@/components/dashboard/HighlightPanel";
@@ -13,7 +14,7 @@ import { PAYMENT_RECEIPT_BUCKET } from "@/lib/bank-details";
 import { isFullAdmin, isOwner, isViewOnlyAdmin } from "@/lib/auth/roles";
 import { balanceOf, invoiceTotal, loadInstallments, loadInstallmentsSince } from "@/lib/billing/balance";
 import LiveRefresh from "@/components/dashboard/LiveRefresh";
-import { billToOf } from "@/lib/billing/billTo";
+import { billToOf, personKey } from "@/lib/billing/billTo";
 import { kgText, loadStock } from "@/lib/recyclables";
 import { loadCashflow, monthName, recyclablesProfit } from "@/lib/finance/cashflow";
 import { TIMEZONE } from "@/lib/config/business";
@@ -42,6 +43,7 @@ type UnpaidRow = {
     invoice_month: string | null;
     created_at: string;
     customer: ProfileRef;
+    customer_id?: string | null;
     // Who it is for when they are not registered on the app.
     bill_to?: unknown;
     // What it is for; empty means the normal monthly service.
@@ -178,6 +180,15 @@ export default async function AdminPage() {
     const recyclableInvoices = unpaid.filter((row) => row.invoice_kind === "recyclables");
     const recyclablesOwed = recyclableInvoices.reduce((sum, row) => sum + balanceOf(row), 0);
     const solidOwed = outstanding - recyclablesOwed;
+    // How many people that is owed by, registered or not.
+    const owingAccounts = new Set(
+        unpaid
+            .filter((row) => balanceOf(row) > 0)
+            .map((row) => {
+                const billTo = billToOf(row);
+                return row.customer_id ?? (billTo ? personKey(billTo) : row.id);
+            })
+    ).size;
 
     // An invoice settled from an advance payment is not new money: the advance payment itself is counted below.
     const paidThisMonth = ((paidRes.data ?? []) as { id: string; amount: number; arrears: number | null; payment_method?: string | null }[]).filter(
@@ -279,9 +290,9 @@ export default async function AdminPage() {
         pending.length > 0 && {
             label: "Sign-ups to approve",
             detail: `${plural(pending.length, "person", "people")} waiting: ${pending
-                .slice(0, 3)
-                .map((person) => `${person.full_name ?? "New sign-up"} (${person.role ?? "customer"})`)
-                .join(", ")}${pending.length > 3 ? ` and ${pending.length - 3} more` : ""}`,
+                .slice(0, 5)
+                .map((person) => `${person.full_name ?? "New sign-up"} (${person.role ?? "customer"}${person.created_at ? `, ${formatDate(person.created_at)}` : ""})`)
+                .join(", ")}${pending.length > 5 ? ` and ${pending.length - 5} more` : ""}`,
             href: "/admin/approvals",
         },
         unassigned > 0 && { label: "Pickups without a driver", detail: plural(unassigned, "upcoming pickup") + " not assigned yet", href: "/admin/tasks" },
@@ -294,6 +305,10 @@ export default async function AdminPage() {
     const firstName = (profile.full_name ?? "").trim().split(/\s+/)[0] || "there";
     const solidCount = unpaid.length - recyclableInvoices.length;
     const showRecyclables = trade.sold > 0 || trade.bought > 0 || trade.costs > 0 || recyclables.table;
+    const owedLines = [
+        { label: `Solid waste, ${plural(solidCount, "invoice")}`, value: naira(solidOwed) },
+        { label: `Recyclables, ${plural(recyclableInvoices.length, "sale")}`, value: naira(recyclablesOwed) },
+    ];
 
     return (
         <DashboardShell
@@ -311,6 +326,8 @@ export default async function AdminPage() {
         >
             <LiveRefresh tables={["tasks", "payments", "uploads", "profiles"]} />
             <div className="space-y-6">
+                <CollectCard amount={outstanding} accounts={owingAccounts} lines={owedLines} canAct={isFullAdmin(profile)} />
+
                 <NeedsYouQueue
                     fees={feeItems}
                     feeTotal={feeReportsRes.count ?? feeItems.length}
@@ -322,21 +339,22 @@ export default async function AdminPage() {
                     canAct={isFullAdmin(profile)}
                 />
 
+                <TodayPickupsLine done={todayDone} total={todayTasks.length} />
+
                 <section aria-label="Money this month" className="space-y-3">
                     <h2 className="text-base font-bold">Money in {monthName(thisMonth)}</h2>
                     <div className={`grid gap-4 ${showRecyclables ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
                         <MoneyCard label="Collected" value={naira(collected)} href="/admin/payments">
                             {plural(paymentsThisMonth, "payment")} received
                         </MoneyCard>
+                        {/* On a phone this is the card at the top. */}
                         <MoneyCard
+                            className="hidden md:block"
                             label="Still owed"
                             value={naira(outstanding)}
                             href="/admin/payments"
                             tone={outstanding > 0 ? "owed" : "plain"}
-                            lines={[
-                                { label: `Solid waste, ${plural(solidCount, "invoice")}`, value: naira(solidOwed) },
-                                { label: `Recyclables, ${plural(recyclableInvoices.length, "sale")}`, value: naira(recyclablesOwed) },
-                            ]}
+                            lines={owedLines}
                         />
                         {showRecyclables && (
                             <MoneyCard
@@ -347,7 +365,7 @@ export default async function AdminPage() {
                                 lines={[
                                     { label: `Sold (${plural(trade.soldCount, "payment")})`, value: naira(trade.sold) },
                                     { label: `Bought (${plural(trade.boughtCount, "purchase")})`, value: naira(trade.bought) },
-                                    { label: "Transport, loading, gate", value: naira(trade.costs) },
+                                    { label: `Transport, loading, gate (${trade.costsCount})`, value: naira(trade.costs) },
                                 ]}
                             >
                                 {recyclables.table ? `${kgText(recyclables.stock)} in stock` : "Run the recyclables SQL to start tracking stock"}

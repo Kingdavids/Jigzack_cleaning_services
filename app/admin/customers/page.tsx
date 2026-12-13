@@ -288,6 +288,7 @@ export default async function AdminCustomersPage({
                     canAct={isFullAdmin(profile)}
                     onlyUnconfirmed={onlyUnconfirmed}
                     unconfirmedCount={emailStatus ? unconfirmedCount : null}
+                    tiles={!fee && !onlyUnconfirmed}
                 />
             </section>
 

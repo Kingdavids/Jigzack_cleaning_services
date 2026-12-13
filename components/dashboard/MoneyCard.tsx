@@ -11,6 +11,7 @@ export default function MoneyCard({
     tone = "plain",
     lines = [],
     children,
+    className = "block",
 }: {
     label: string;
     value: string;
@@ -18,9 +19,11 @@ export default function MoneyCard({
     tone?: keyof typeof TONES;
     lines?: { label: string; value: string }[];
     children?: ReactNode;
+    // How it displays, for a card that only shows on some screen sizes.
+    className?: string;
 }) {
     return (
-        <Link href={href} className="block space-y-2 rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition hover:border-white/20 hover:bg-white/[0.06]">
+        <Link href={href} className={`${className} space-y-2 rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition hover:border-white/20 hover:bg-white/[0.06]`}>
             <p className="text-sm font-semibold text-white/65">{label}</p>
             <p className={`text-3xl font-bold tracking-tight ${TONES[tone]}`}>{value}</p>
             {lines.map((line) => (

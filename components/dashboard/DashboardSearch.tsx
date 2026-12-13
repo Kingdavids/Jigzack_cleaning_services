@@ -115,7 +115,7 @@ export default function DashboardSearch() {
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white/60 transition hover:bg-white/10 hover:text-white sm:flex"
+                className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white/60 transition hover:bg-white/10 hover:text-white xl:flex"
             >
                 <Search size={16} />
                 <span>Search</span>
@@ -126,7 +126,7 @@ export default function DashboardSearch() {
                 type="button"
                 onClick={() => setOpen(true)}
                 aria-label="Search the dashboard"
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 sm:hidden"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 xl:hidden"
             >
                 <Search size={18} />
             </button>

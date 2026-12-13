@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, MessageCircle, Phone, Search, UserRound, Wallet } from "lucide-react";
 import SuspendedTag from "@/components/dashboard/SuspendedTag";
 import { formatDate, naira } from "@/lib/customer/billing";
@@ -11,6 +11,7 @@ import {
     SHOW_PICKUPS,
     SORT_OPTIONS,
     WAIT_DAYS,
+    areaTiles,
     callNumber,
     daysSince,
     groupByArea,
@@ -46,7 +47,7 @@ const SHOW_LABELS: Record<Show, string> = {
 };
 
 const SORT_LABELS: Record<Sort, string> = {
-    area: "Group by area",
+    area: "By area",
     name: "Name A to Z",
     owed: "Owes most first",
     waiting: "Longest without pickup",
@@ -55,6 +56,9 @@ const SORT_LABELS: Record<Sort, string> = {
 // The "waiting" filter and order are both about pickup dates.
 const shows = SHOW_OPTIONS.filter((value) => SHOW_PICKUPS || value !== "waiting");
 const sorts = SORT_OPTIONS.filter((value) => SHOW_PICKUPS || value !== "waiting");
+
+// How many names a list shows before asking for more.
+const PAGE = 20;
 
 const tag = "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide";
 const action = "inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white";
@@ -161,14 +165,17 @@ function Row({ customer, today, canAct, open, onToggle }: { customer: DirectoryC
     );
 }
 
-// Every customer on one line each. Searching, filtering and ordering happen here
-// as you go; the choices are kept in the address so Back returns to them.
+// Every customer on one line each. To save scrolling, areas are shown first and
+// tapping one lists its customers; a search or another order lists names directly.
+// Searching, filtering and ordering happen here as you go, and the choices are
+// kept in the address so Back returns to them.
 export default function CustomerDirectory({
     customers,
     today,
     canAct,
     onlyUnconfirmed,
     unconfirmedCount,
+    tiles,
 }: {
     customers: DirectoryCustomer[];
     // yyyy-mm-dd, from the server so both renders agree.
@@ -177,12 +184,18 @@ export default function CustomerDirectory({
     onlyUnconfirmed: boolean;
     // Null when this admin can't see email statuses.
     unconfirmedCount: number | null;
+    // Off when the page has already narrowed the list, so no one hides in a tile.
+    tiles: boolean;
 }) {
     const params = useSearchParams();
     const [search, setSearch] = useState(params.get("q") ?? "");
     const [show, setShow] = useState<Show>(oneOf(shows, params.get("status"), "all"));
     const [sort, setSort] = useState<Sort>(oneOf(sorts, params.get("sort"), "area"));
     const [open, setOpen] = useState<string | null>(null);
+    // The tapped area. Null until one is tapped, which shows the busiest; "" after closing it.
+    const [area, setArea] = useState<string | null>(params.get("area"));
+    const [limit, setLimit] = useState(PAGE);
+    const panel = useRef<HTMLElement>(null);
 
     const address = (changes: Record<string, string>) => {
         const next = new URLSearchParams(params.toString());
@@ -195,7 +208,11 @@ export default function CustomerDirectory({
         const query = next.toString();
         return `/admin/customers${query ? `?${query}` : ""}`;
     };
-    const remember = (changes: Record<string, string>) => window.history.replaceState(window.history.state, "", address(changes));
+    // Every change of list starts again from its first names.
+    const remember = (changes: Record<string, string>) => {
+        setLimit(PAGE);
+        window.history.replaceState(window.history.state, "", address(changes));
+    };
 
     const found = sortCustomers(
         customers.filter((c) => matchesSearch(c, search) && matchesShow(c, show, today)),
@@ -214,6 +231,34 @@ export default function CustomerDirectory({
                 onToggle={() => setOpen(open === customer.id ? null : customer.id)}
             />
         ));
+
+    const areas = tiles && sort === "area" && !search.trim() ? areaTiles(found) : [];
+    // One area alone needs no tiles.
+    const tiled = areas.length > 1;
+    const current = tiled && area !== "" ? (areas.find((group) => group.area === area) ?? areas[0]) : null;
+
+    const pickArea = (name: string) => {
+        setArea(name);
+        remember({ area: name });
+        // On a phone the list sits below the tiles, so bring it into view.
+        if (name) setTimeout(() => panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    };
+
+    // The names of one list, a page at a time.
+    const paged = (list: DirectoryCustomer[]) => (
+        <>
+            <ul>{rows(list.slice(0, limit))}</ul>
+            {list.length > limit && (
+                <button
+                    type="button"
+                    onClick={() => setLimit(limit + PAGE)}
+                    className="w-full border-t border-white/10 py-3 text-sm font-semibold text-amber-300 transition hover:bg-white/[0.05]"
+                >
+                    Show {Math.min(PAGE, list.length - limit)} more{list.length - limit > PAGE ? ` of ${list.length - limit}` : ""}
+                </button>
+            )}
+        </>
+    );
 
     const chip = (active: boolean) =>
         `inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm transition ${
@@ -285,7 +330,53 @@ export default function CustomerDirectory({
                 <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/60">
                     {search.trim() ? `No customers match "${search.trim()}".` : customers.length === 0 ? "No customers yet." : "Nobody in this list."}
                 </p>
-            ) : sort === "area" ? (
+            ) : tiled ? (
+                <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+                        {areas.map((group) => {
+                            const picked = current?.area === group.area;
+
+                            return (
+                                <button
+                                    key={group.area}
+                                    type="button"
+                                    aria-pressed={picked}
+                                    onClick={() => pickArea(picked ? "" : group.area)}
+                                    className={`flex flex-col rounded-2xl border p-4 text-left transition hover:bg-white/[0.07] ${
+                                        picked ? "border-amber-400 bg-white/[0.07]" : "border-white/10 bg-white/[0.03]"
+                                    }`}
+                                >
+                                    <span className="text-sm font-bold capitalize">{group.area}</span>
+                                    <span className="text-xs text-white/55">
+                                        {group.customers.length} customer{group.customers.length === 1 ? "" : "s"}
+                                    </span>
+                                    <span className={`mt-2 text-lg font-bold ${group.owed > 0 ? "text-amber-300" : "text-white/40"}`}>{naira(group.owed)}</span>
+                                    <span aria-hidden="true" className="mt-2 block h-1 w-full overflow-hidden rounded-full bg-white/10">
+                                        <span className="block h-full bg-amber-400" style={{ width: `${Math.round((group.owing / group.customers.length) * 100)}%` }} />
+                                    </span>
+                                    <span className="mt-1 text-xs text-white/55">
+                                        {group.owing} of {group.customers.length} owe
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {current ? (
+                        <section ref={panel} aria-label={current.area} className="scroll-mt-28 overflow-hidden rounded-2xl border border-white/10">
+                            <h3 className="flex justify-between gap-3 bg-white/[0.06] px-3 py-2 text-sm font-bold">
+                                <span className="capitalize">
+                                    {current.area} · {current.customers.length}
+                                </span>
+                                <span className={current.owed > 0 ? "text-amber-300" : "text-white/40"}>{naira(current.owed)} owed</span>
+                            </h3>
+                            {paged(current.customers)}
+                        </section>
+                    ) : (
+                        <p className="text-sm text-white/55">Tap an area to see its customers.</p>
+                    )}
+                </div>
+            ) : sort === "area" && !search.trim() ? (
                 <div className="space-y-4">
                     {groupByArea(found).map((group) => (
                         <section key={group.area} aria-label={group.area} className="overflow-hidden rounded-2xl border border-white/10">
@@ -300,7 +391,7 @@ export default function CustomerDirectory({
                     ))}
                 </div>
             ) : (
-                <ul className="overflow-hidden rounded-2xl border border-white/10">{rows(found)}</ul>
+                <div className="overflow-hidden rounded-2xl border border-white/10">{paged(found)}</div>
             )}
         </div>
     );

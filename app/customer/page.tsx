@@ -1,20 +1,18 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { CalendarCheck, CalendarClock, CreditCard, Repeat } from "lucide-react";
 import { requireDashboardAccess } from "@/lib/dashboard/requireDashboardAccess";
 import { formatDate, naira, resolveBilling } from "@/lib/customer/billing";
-import { balanceOf, loadWithPaid } from "@/lib/billing/balance";
+import { loadWithPaid } from "@/lib/billing/balance";
+import { amountDue } from "@/lib/customer/amountDue";
 import { billingMonthLabel, INVOICE_DAY } from "@/lib/billing/pricing";
-import { invoiceNumber } from "@/lib/customer/billing";
 import { taskDisplayStatus } from "@/lib/tasks";
 import { loadPrepayments, prepaidUntil } from "@/lib/billing/prepaid";
 import { discountInfo, loadEstateUnits, type DiscountableCustomer } from "@/lib/billing/generate";
 import { describeFacilities } from "@/lib/customer/facilities";
 import { customerFrequency, describeFrequency, todayKey } from "@/lib/billing/schedule";
 import DashboardShell from "@/components/dashboard/DashboardShell";
-import StatCard from "@/components/dashboard/StatCard";
+import CustomerHomeTop from "@/components/dashboard/CustomerHomeTop";
 import SectionCard from "@/components/dashboard/SectionCard";
-import StatusBadge from "@/components/dashboard/StatusBadge";
 import PropertySwitcher from "@/components/dashboard/PropertySwitcher";
 import LiveRefresh from "@/components/dashboard/LiveRefresh";
 import { ACTIVE_PROPERTY_COOKIE, loadCombinedOutstanding, loadMyProperties, resolveActiveProperty } from "@/lib/dashboard/propertyLinks";
@@ -104,22 +102,19 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
     const nextPickups = upcoming.filter((t) => t.scheduled_date && t.scheduled_date >= today).slice(0, 3);
     const lastService = completed[0] ?? null;
 
-    // What is left to pay across all invoices, after any part payments.
-    const outstanding = invoices.reduce((sum, i) => sum + balanceOf(i), 0);
+    // What there is to pay, across every invoice with something left on it.
+    const due = amountDue(invoices, billingMonthLabel());
 
-    // The current invoice changes on the 25th: until then it is last month's.
-    // A new customer may only have one for a different month, so fall back to their latest.
-    const newestFirst = [...invoices].sort((a, b) => b.created_at.localeCompare(a.created_at));
-    // Sales and other one-off invoices have no month, so they are never "the current invoice".
-    const currentInvoice = newestFirst.find((i) => i.invoice_month === billingMonthLabel()) ?? newestFirst.find((i) => i.invoice_month) ?? newestFirst[0] ?? null;
-    // Every other invoice still owing, so the total below is everything to pay.
-    const earlierUnpaid = currentInvoice
-        ? invoices
-              .filter((i) => i.id !== currentInvoice.id && balanceOf(i) > 0)
-              .sort((a, b) => a.created_at.localeCompare(b.created_at))
-        : [];
-    const allEarlier = currentInvoice ? earlierUnpaid.every((i) => i.created_at < currentInvoice.created_at) : true;
-    const toPayNow = (currentInvoice ? balanceOf(currentInvoice) : 0) + earlierUnpaid.reduce((sum, i) => sum + balanceOf(i), 0);
+    // Whether they have already told us about a transfer for one of those. Asked
+    // on its own, so the page still loads if that column is not there.
+    const unpaidIds = due.unpaid.map((i) => i.id);
+    const { data: reportedRows } =
+        !isTenant && unpaidIds.length > 0
+            ? await supabase.from("payments").select("id, transfer_reported_at").in("id", unpaidIds).not("transfer_reported_at", "is", null).limit(1)
+            : { data: null };
+    const reported = reportedRows?.[0] ?? null;
+    // A new report goes against the oldest month still waiting.
+    const payTarget = isTenant ? null : (due.unpaid.find((i) => i.id === reported?.id) ?? due.unpaid.find((i) => i.status === "pending") ?? null);
 
     // When the next monthly invoice is due to appear.
     const lagosDate = today.split("-").map(Number);
@@ -170,13 +165,6 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
                     </div>
                 ))}
 
-                {isTenant && (
-                    <div className="rounded-xl border border-sky-400/20 bg-sky-400/[0.06] px-4 py-3 text-sm text-sky-200">
-                        You&apos;re set up as a tenant. Use Messages to raise a complaint, and Payments to view or
-                        download your estate&apos;s shared utility bill.
-                    </div>
-                )}
-
                 {!isTenant && String(customer?.property_type ?? "").toLowerCase() === "commercial" && invoices.length === 0 && (
                     <div className="rounded-xl border border-amber-300/25 bg-amber-300/[0.06] px-4 py-3 text-sm text-amber-100">
                         <p className="font-semibold">Your site will be inspected before we quote</p>
@@ -184,6 +172,32 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
                             We survey every commercial facility first, because the right price depends on your waste. Our team will contact you to
                             arrange the visit. Use Messages if you would like to suggest a time.
                         </p>
+                    </div>
+                )}
+
+                <CustomerHomeTop
+                    due={due}
+                    isTenant={isTenant}
+                    payTarget={payTarget}
+                    reportedAt={(reported?.transfer_reported_at as string | null | undefined) ?? null}
+                    nextInvoiceText={nextInvoiceText}
+                    pickups={nextPickups.map((task) => ({ ...task, badge: taskDisplayStatus(task.status, Boolean(task.employee_id)) }))}
+                    lastServiced={
+                        lastService
+                            ? formatDate(lastService.completed_at ?? lastService.scheduled_date)
+                            : customer?.last_serviced
+                                ? formatDate(customer.last_serviced)
+                                : null
+                    }
+                    servicesDone={completed.length}
+                    plan={customer?.preferred_pickup_frequency ?? null}
+                    planHelp={describeFrequency(frequency)}
+                />
+
+                {isTenant && (
+                    <div className="rounded-xl border border-sky-400/20 bg-sky-400/[0.06] px-4 py-3 text-sm text-sky-200">
+                        You&apos;re set up as a tenant. Use Messages to raise a complaint, and Payments to view or
+                        download your estate&apos;s shared utility bill.
                     </div>
                 )}
 
@@ -204,106 +218,10 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
                     </div>
                 )}
 
-                <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-                    {!isTenant && (
-                        <>
-                            <StatCard
-                                icon={CalendarClock}
-                                label="Next Pickup"
-                                value={nextPickups[0]?.scheduled_date ? formatDate(nextPickups[0].scheduled_date) : "Not scheduled"}
-                                helper={nextPickups[0]?.zone ?? "Nearest upcoming service date"}
-                            />
-                            <StatCard
-                                icon={CalendarCheck}
-                                label="Last Serviced"
-                                value={
-                                    lastService
-                                        ? formatDate(lastService.completed_at ?? lastService.scheduled_date)
-                                        : customer?.last_serviced
-                                            ? formatDate(customer.last_serviced)
-                                            : "Not yet"
-                                }
-                                helper={`${completed.length} services completed`}
-                            />
-                            <StatCard
-                                icon={Repeat}
-                                label="Pickup Plan"
-                                value={customer?.preferred_pickup_frequency ?? "Not set"}
-                                helper={describeFrequency(frequency)}
-                            />
-                        </>
-                    )}
-                    <Link href="/customer/payments" className="block">
-                        <StatCard
-                            icon={CreditCard}
-                            label="Outstanding Balance"
-                            value={naira(outstanding)}
-                            helper={outstanding > 0 ? "Tap to view invoices" : "You're all paid up"}
-                        />
-                    </Link>
-                </div>
-
-                <SectionCard
-                    id="bill"
-                    title={currentInvoice ? `Your current invoice: ${currentInvoice.invoice_month ?? formatDate(currentInvoice.created_at)}` : "Your current invoice"}
-                    description={nextInvoiceText}
-                >
-                    {!currentInvoice ? (
-                        <p className="text-sm text-white/60">You don&apos;t have an invoice yet.</p>
-                    ) : (
-                        <div className="space-y-3">
-                            <div className="overflow-hidden rounded-xl border border-white/10">
-                                {earlierUnpaid.length > 0 && (
-                                    <p className="bg-white/[0.04] px-4 py-2 text-xs font-semibold uppercase tracking-[0.15em] text-white/45">
-                                        {allEarlier ? "Earlier invoices not yet paid" : "Other invoices not yet paid"}
-                                    </p>
-                                )}
-                                {earlierUnpaid.map((invoice) => (
-                                    <Link
-                                        key={invoice.id}
-                                        href={`/customer/invoices/${invoice.id}`}
-                                        className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-2.5 text-sm first:border-t-0 hover:bg-white/[0.04]"
-                                    >
-                                        <span>
-                                            {invoice.invoice_month ?? formatDate(invoice.created_at)}
-                                            <span className="ml-2 text-xs text-white/40">{invoiceNumber(invoice.id)}</span>
-                                        </span>
-                                        <span className="font-semibold text-amber-300">{naira(balanceOf(invoice))}</span>
-                                    </Link>
-                                ))}
-                                <Link
-                                    href={`/customer/invoices/${currentInvoice.id}`}
-                                    className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-2.5 text-sm first:border-t-0 hover:bg-white/[0.04]"
-                                >
-                                    <span>
-                                        {currentInvoice.invoice_month ?? formatDate(currentInvoice.created_at)} (current)
-                                        <span className="ml-2 text-xs text-white/40">{invoiceNumber(currentInvoice.id)}</span>
-                                    </span>
-                                    <span className="flex items-center gap-3">
-                                        <span className="font-semibold text-amber-300">{naira(balanceOf(currentInvoice))}</span>
-                                        <StatusBadge status={currentInvoice.status ?? "pending"} />
-                                    </span>
-                                </Link>
-                                <div className="flex items-center justify-between gap-3 border-t border-white/20 bg-white/[0.04] px-4 py-3">
-                                    <span className="font-semibold">
-                                        {earlierUnpaid.length > 0 ? "Total to pay now (all unpaid invoices)" : "Total to pay now"}
-                                    </span>
-                                    <span className="text-lg font-bold text-amber-300">{naira(toPayNow)}</span>
-                                </div>
-                            </div>
-                            <Link
-                                href={`/customer/invoices/${currentInvoice.id}`}
-                                className="inline-block rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-black transition hover:bg-amber-300"
-                            >
-                                View invoice
-                            </Link>
-                        </div>
-                    )}
-                </SectionCard>
-
                 <SectionCard
                     id="details"
-                    title="Your details"
+                    collapsible
+                    title={isTenant ? "Your account details" : "Your property and account details"}
                     description={
                         isTenant
                             ? "The details on your account."
@@ -393,45 +311,6 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
                         )}
                     </div>
                 </SectionCard>
-
-                {!isTenant && (
-                    <SectionCard
-                        id="next"
-                        title="Next pickups"
-                        description="Your next few scheduled services."
-                    >
-                        {nextPickups.length === 0 ? (
-                            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/60">
-                                No upcoming pickups scheduled yet.
-                            </div>
-                        ) : (
-                            <div className="space-y-2">
-                                {nextPickups.map((task) => (
-                                    <div
-                                        key={task.id}
-                                        className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
-                                    >
-                                        <div>
-                                            <p className="font-semibold">{formatDate(task.scheduled_date, "Date to be confirmed")}</p>
-                                            <p className="mt-0.5 text-sm text-white/50">
-                                                {task.title ?? "Scheduled pickup"}
-                                                {task.zone ? ` · ${task.zone}` : ""}
-                                            </p>
-                                        </div>
-                                        <StatusBadge status={taskDisplayStatus(task.status, Boolean(task.employee_id))} />
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-
-                        <Link
-                            href="/customer/schedule"
-                            className="mt-4 block rounded-xl border border-white/10 bg-white/[0.03] py-3 text-center text-sm font-semibold text-white/60 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
-                        >
-                            View full schedule and service photos
-                        </Link>
-                    </SectionCard>
-                )}
             </div>
         </DashboardShell>
     );

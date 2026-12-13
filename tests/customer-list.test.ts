@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callNumber, groupByArea, latestPickup, matchesSearch, matchesShow, noRecentPickup, sortCustomers, whatsappNumber, type ListCustomer } from "@/lib/admin/customerList";
+import { areaOf, areaTiles, callNumber, groupByArea, latestPickup, matchesSearch, matchesShow, noRecentPickup, sortCustomers, whatsappNumber, type ListCustomer } from "@/lib/admin/customerList";
 
 const today = "2026-03-30";
 
@@ -88,6 +88,46 @@ describe("filters, order and areas", () => {
             ["lekki", ["c", "a"], 100],
             ["No area saved", ["b"], 500],
         ]);
+    });
+});
+
+describe("area tiles", () => {
+    it("puts the busiest area first and the unknown one last, counting who owes", () => {
+        const people = [
+            customer({ id: "1", lga: "", owed: 5 }),
+            customer({ id: "2", lga: "", owed: 5 }),
+            customer({ id: "3", lga: "", owed: 5 }),
+            customer({ id: "4", lga: "Apapa" }),
+            customer({ id: "5", lga: "Ikeja", owed: 200 }),
+            customer({ id: "6", lga: "ikeja ", owed: 0 }),
+        ];
+
+        expect(areaTiles(people).map((t) => [t.area, t.customers.length, t.owing, t.owed])).toEqual([
+            ["Ikeja", 2, 1, 200],
+            ["Apapa", 1, 0, 0],
+            ["No area saved", 3, 3, 15],
+        ]);
+    });
+});
+
+describe("reading areas", () => {
+    const area = (lga: string, address = "4 Cedar Close") => areaOf({ address, lga });
+
+    it("puts the ways one local government is typed together", () => {
+        const typed = ["Eti osa", "Eti-Osa", "Etiosa", "Eti  Osa", "Eti- Osa", "Eti oss", "Eti Osa East", "Eti Osa East LCDA", "Eti Osa East Local Council", "Eti-Osa local government"];
+        expect(typed.map((value) => area(value))).toEqual(typed.map(() => "Eti-Osa"));
+    });
+
+    it("keeps other areas apart, as typed when not recognised", () => {
+        expect([area("Epe"), area("Lagos Island"), area("lagos mainland"), area("  Mowe  Town "), area("")]).toEqual(["Epe", "Lagos Island", "Lagos Mainland", "Mowe Town", ""]);
+    });
+
+    it("lists by neighbourhood when the address names one, narrower first", () => {
+        expect(area("Eti-Osa", "3 Sample Road, Okun-Ajah")).toBe("Okun Ajah");
+        expect(area("Eti-Osa", "Badore Road, Ajah")).toBe("Badore");
+        expect(area("Eti osa", "12 Sample Close, Ajah")).toBe("Ajah");
+        expect(area("Ado-Badore", "1 Sample Street")).toBe("Badore");
+        expect(area("Eti-Osa", "Adorable Plaza")).toBe("Eti-Osa");
     });
 });
 

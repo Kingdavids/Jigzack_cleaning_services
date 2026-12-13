@@ -87,19 +87,82 @@ export function sortCustomers<T extends ListCustomer>(customers: T[], sort: Sort
     return sorted;
 }
 
-// One group for each local government area, A to Z, with unknown ones last.
+// Neighbourhoods read from the address, so one busy local government splits into
+// places a driver would recognise. The first match wins, so the narrower name
+// goes before the wider one. Add a line here for each new neighbourhood.
+const NEIGHBOURHOODS: [string, RegExp][] = [
+    ["Okun Ajah", /\bokun[\s-]*ajah\b/i],
+    ["Badore", /\bbado+re\b/i],
+    ["Ado", /\bad+o\b/i],
+    ["Abraham Adesanya", /\babraham\s*adesanya\b|\badesonya\b/i],
+    ["Sangotedo", /\bsangotedo\b/i],
+    ["Ogombo", /\bogombo\b/i],
+    ["Ajah", /\bajah\b/i],
+];
+
+// The local governments of Lagos and around Port Harcourt, for reading the many
+// ways people type them.
+const LOCAL_GOVERNMENTS = [
+    "Agege", "Ajeromi-Ifelodun", "Alimosho", "Amuwo-Odofin", "Apapa", "Badagry", "Epe", "Eti-Osa", "Ibeju-Lekki", "Ifako-Ijaiye",
+    "Ikeja", "Ikorodu", "Kosofe", "Lagos Island", "Lagos Mainland", "Mushin", "Ojo", "Oshodi-Isolo", "Shomolu", "Surulere",
+    "Eleme", "Ikwerre", "Obio-Akpor", "Okrika", "Oyigbo", "Port Harcourt",
+];
+
+const letters = (value: string) => value.toLowerCase().replace(/[^a-z]/g, "");
+
+// Whether two words differ by no more than one letter.
+function nearly(a: string, b: string) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+
+    let start = 0;
+    while (start < a.length && a[start] === b[start]) start++;
+    let end = 0;
+    while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+
+    return Math.max(a.length, b.length) - start - end <= 1;
+}
+
+// The area a customer is listed under, or "" when nothing says. Only the list
+// reads it this way; what is saved stays as typed.
+export function areaOf(customer: Pick<ListCustomer, "address" | "lga">) {
+    const everything = `${customer.address ?? ""} ${customer.lga ?? ""}`;
+    const neighbourhood = NEIGHBOURHOODS.find(([, pattern]) => pattern.test(everything));
+    if (neighbourhood) return neighbourhood[0];
+
+    const typed = (customer.lga ?? "").trim().replace(/\s+/g, " ");
+    const key = letters(typed.replace(/\b(local government( area| council)?|local council( development area)?|lcda|lga)\b/gi, ""));
+    const known = LOCAL_GOVERNMENTS.find((name) => {
+        const official = letters(name);
+        // "Eti Osa East" is part of Eti-Osa; "Eti oss" is a slip of the finger.
+        const rest = key.startsWith(official) ? key.slice(official.length) : null;
+        return rest === "" || ["east", "west", "central"].includes(rest ?? "-") || (official.length >= 5 && nearly(key, official));
+    });
+
+    return known ?? typed;
+}
+
+// One group for each area, A to Z, with unknown ones last.
 export function groupByArea<T extends ListCustomer>(customers: T[]) {
-    const groups = new Map<string, { area: string; customers: T[]; owed: number }>();
+    const groups = new Map<string, { area: string; unknown: boolean; customers: T[]; owed: number }>();
 
     for (const customer of customers) {
-        const area = customer.lga?.trim() ?? "";
-        const group = groups.get(area.toLowerCase()) ?? { area: area || "No area saved", customers: [], owed: 0 };
+        const area = areaOf(customer);
+        const key = letters(area);
+        const group = groups.get(key) ?? { area: area || "No area saved", unknown: !key, customers: [], owed: 0 };
         group.customers.push(customer);
         group.owed += customer.owed;
-        groups.set(area.toLowerCase(), group);
+        groups.set(key, group);
     }
 
-    return [...groups.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b))).map(([, group]) => group);
+    return [...groups.values()].sort((a, b) => Number(a.unknown) - Number(b.unknown) || a.area.localeCompare(b.area, "en", { sensitivity: "base" }));
+}
+
+// The areas as tiles: the busiest first, unknown ones last, each with how many
+// of its customers owe something.
+export function areaTiles<T extends ListCustomer>(customers: T[]) {
+    return groupByArea(customers)
+        .sort((a, b) => Number(a.unknown) - Number(b.unknown) || b.customers.length - a.customers.length)
+        .map((group) => ({ ...group, owing: group.customers.filter((c) => c.owed > 0).length }));
 }
 
 // Nigerian numbers in the international form WhatsApp links need. Returns null
