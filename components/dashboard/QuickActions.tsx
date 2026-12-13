@@ -52,14 +52,14 @@ export default function QuickActions() {
                 aria-expanded={open}
                 aria-haspopup="menu"
                 aria-label="New"
-                className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-3 text-sm font-bold text-black transition hover:bg-amber-300"
+                className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-3 text-sm font-bold text-black transition hover:bg-amber-300 max-sm:h-10 max-sm:min-w-10 max-sm:rounded-full max-sm:px-0"
             >
                 <Plus size={18} />
                 <span className="hidden sm:inline">New</span>
             </button>
 
             {open && (
-                <div role="menu" className="absolute left-0 top-12 z-40 w-72 max-w-[80vw] rounded-2xl border border-white/10 bg-[#141518] p-2 shadow-2xl sm:left-auto sm:right-0">
+                <div role="menu" className="absolute right-0 top-12 z-40 w-72 max-w-[80vw] rounded-2xl border border-white/10 bg-[#141518] p-2 shadow-2xl max-sm:fixed max-sm:inset-x-4 max-sm:top-[4.5rem] max-sm:w-auto max-sm:max-w-none">
                     {ACTIONS.map(({ label, hint, path, anchor, icon: Icon }) => (
                         <Link
                             key={label}

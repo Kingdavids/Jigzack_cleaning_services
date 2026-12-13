@@ -299,7 +299,7 @@ export default function NotificationBell({
                 onClick={toggle}
                 aria-label={unread > 0 ? `${unread} unread notifications` : "Notifications"}
                 aria-expanded={open}
-                className={`relative inline-flex h-11 w-11 items-center justify-center rounded-xl border text-white/80 transition hover:bg-white/10 hover:text-white ${
+                className={`relative inline-flex h-11 w-11 items-center justify-center rounded-xl border text-white/80 transition hover:bg-white/10 hover:text-white max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:border-0 max-sm:bg-transparent ${
                     unread > 0 ? "border-amber-400/30 bg-amber-400/10" : "border-white/10 bg-white/5"
                 }`}
             >

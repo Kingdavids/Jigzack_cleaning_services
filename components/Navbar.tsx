@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Menu, X } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import { BUSINESS } from "@/lib/config/business";
 
@@ -45,8 +44,8 @@ export default function Navbar() {
                         ))}
                     </nav>
 
-                    <div className="flex shrink-0 items-center gap-3">
-                        <ThemeToggle />
+                    <div className="flex shrink-0 items-center gap-3 max-md:gap-0.5 max-md:rounded-full max-md:border max-md:border-white/10 max-md:bg-white/[0.04] max-md:p-1">
+                        <ThemeToggle className="max-md:rounded-full max-md:border-0 max-md:bg-transparent" />
                         <Link
                             href="/auth"
                             className="hidden rounded-xl bg-amber-400 px-5 py-2 font-semibold text-black shadow-lg transition hover:bg-amber-300 md:inline-block"
@@ -59,9 +58,11 @@ export default function Navbar() {
                             onClick={() => setOpen((v) => !v)}
                             aria-label={open ? "Close menu" : "Open menu"}
                             aria-expanded={open}
-                            className="shrink-0 rounded-lg border border-white/10 bg-white/5 p-2 text-white transition hover:bg-white/10 lg:hidden"
+                            className="flex h-10 w-10 shrink-0 flex-col items-center justify-center gap-1.5 rounded-full bg-amber-400 text-black transition hover:bg-amber-300 lg:hidden"
                         >
-                            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                            {/* Two lines, the lower one shorter, that cross into an X. */}
+                            <span aria-hidden className={`h-0.5 w-5 rounded-full bg-current transition-transform duration-300 ${open ? "translate-y-1 rotate-45" : ""}`} />
+                            <span aria-hidden className={`h-0.5 rounded-full bg-current transition-all duration-300 ${open ? "w-5 -translate-y-1 -rotate-45" : "w-3 translate-x-1"}`} />
                         </button>
                     </div>
                 </div>

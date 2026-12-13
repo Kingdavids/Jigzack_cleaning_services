@@ -11,6 +11,7 @@ import { playNotificationSound } from "@/lib/notification-sound";
 import type { UserRole } from "@/lib/dashboard-types";
 import { LEVEL_LABEL, useViewer } from "@/components/dashboard/ViewerContext";
 import NotificationBell from "@/components/dashboard/NotificationBell";
+import AccountMenu from "@/components/dashboard/AccountMenu";
 import DashboardSearch from "@/components/dashboard/DashboardSearch";
 import QuickActions from "@/components/dashboard/QuickActions";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -201,8 +202,7 @@ export default function Topbar({
     }, [profileId, role, router, legacy]);
 
     // Customers and admins have the bottom tab bar on phones, so their header
-    // needs no menu button. A customer's also fits on a single row.
-    const isCustomer = role === "customer";
+    // needs no menu button.
     const hasTabBar = role !== "employee";
     // Admins have more buttons, so their words need a wider screen.
     const wide = role === "admin";
@@ -217,16 +217,16 @@ export default function Topbar({
     return (
         <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0a0b]/90 backdrop-blur">
             <div className="px-4 py-4 md:px-6 lg:px-8">
-                <div className={`mx-auto flex max-w-7xl gap-3 sm:flex-row sm:items-center sm:justify-between ${isCustomer ? "items-start justify-between" : "flex-col"}`}>
+                <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                         {!hasTabBar && (
                             <button
                                 type="button"
                                 onClick={onOpenMenu}
                                 aria-label="Open menu"
-                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 lg:hidden"
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 lg:hidden max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:border-0 max-sm:bg-transparent"
                             >
-                                <Menu size={18} />
+                                <Menu size={20} strokeWidth={1.8} />
                             </button>
                         )}
 
@@ -235,18 +235,21 @@ export default function Topbar({
                                 {title}
                                 <span className="text-amber-300">.</span>
                             </h1>
-                            <p className={`mt-0.5 text-sm text-white/50 ${hasTabBar ? "hidden sm:block" : ""}`}>{subtitle}</p>
+                            <p className="mt-0.5 hidden text-sm text-white/50 sm:block">{subtitle}</p>
                         </div>
                     </div>
 
-                    <div className={`flex shrink-0 items-center gap-2 ${wide ? "xl:gap-3" : "sm:gap-3"}`}>
+                    {/* One rounded strip on a phone; separate buttons where there is room. */}
+                    <div
+                        className={`flex shrink-0 items-center gap-2 max-sm:gap-0.5 max-sm:rounded-full max-sm:border max-sm:border-white/10 max-sm:bg-white/[0.04] max-sm:p-1 ${wide ? "xl:gap-3" : "sm:gap-3"}`}
+                    >
                         {/* View-only supervisors can't start anything. */}
                         {role === "admin" && viewer.level && viewer.level !== "supervisor" && <QuickActions />}
 
                         {role === "admin" && <DashboardSearch />}
 
                         {viewer.level && viewer.name && (
-                            <div title={viewer.name} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 py-1.5 pl-1.5 pr-1.5 xl:pr-3">
+                            <div title={viewer.name} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 py-1.5 pl-1.5 pr-1.5 max-sm:hidden xl:pr-3">
                                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-xs font-bold text-black">
                                     {viewer.name
                                         .split(/\s+/)
@@ -264,7 +267,7 @@ export default function Topbar({
                             </div>
                         )}
 
-                        <ThemeToggle className="h-11 w-11 shrink-0" />
+                        <ThemeToggle className="h-11 w-11 shrink-0 max-sm:hidden" />
 
                         {!legacy && <NotificationBell profileId={profileId} onUnavailable={useLegacy} />}
 
@@ -272,7 +275,7 @@ export default function Topbar({
                         <Link
                             href={`/${role}/messages`}
                             aria-label={unreadCount > 0 ? `${unreadCount} unread messages` : "Messages"}
-                            className={`relative inline-flex h-11 w-11 items-center justify-center rounded-xl border text-white/80 transition hover:bg-white/10 hover:text-white ${
+                            className={`relative inline-flex h-11 w-11 items-center justify-center rounded-xl border text-white/80 transition hover:bg-white/10 hover:text-white max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:border-0 max-sm:bg-transparent ${
                                 unreadCount > 0
                                     ? "border-amber-400/30 bg-amber-400/10"
                                     : "border-white/10 bg-white/5"
@@ -290,11 +293,13 @@ export default function Topbar({
                         <button
                             onClick={handleLogout}
                             aria-label="Logout"
-                            className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white ${wide ? "xl:px-4" : "sm:px-4"}`}
+                            className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-sm font-semibold text-white/80 transition hover:bg-white/10 hover:text-white max-sm:hidden ${wide ? "xl:px-4" : "sm:px-4"}`}
                         >
                             <LogOut size={16} />
                             <span className={`hidden ${wide ? "xl:inline" : "sm:inline"}`}>Logout</span>
                         </button>
+
+                        <AccountMenu name={viewer.name} detail={viewer.level ? LEVEL_LABEL[viewer.level] : null} onLogout={handleLogout} />
                     </div>
                 </div>
             </div>

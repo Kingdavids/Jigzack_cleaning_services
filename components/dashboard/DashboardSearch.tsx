@@ -126,7 +126,7 @@ export default function DashboardSearch() {
                 type="button"
                 onClick={() => setOpen(true)}
                 aria-label="Search the dashboard"
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 xl:hidden"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 xl:hidden max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:border-0 max-sm:bg-transparent"
             >
                 <Search size={18} />
             </button>
