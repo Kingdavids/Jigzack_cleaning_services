@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { clearInvoiceTransferReport } from "@/app/admin/customer-actions";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
+import ReceiptCheck from "@/components/dashboard/ReceiptCheck";
 
 // Shown above an unpaid invoice when the customer says they paid by transfer.
 // Marking the invoice paid below confirms it; "Not received" clears the report.
@@ -13,11 +14,14 @@ export default function InvoiceTransferReview({
                                                   reportedAt,
                                                   note,
                                                   receiptUrl,
+                                                  aiCheck = false,
                                               }: {
     paymentId: string;
     reportedAt: string;
     note: string | null;
     receiptUrl: string | null;
+    // Offer to have the AI read the receipt.
+    aiCheck?: boolean;
 }) {
     const router = useRouter();
     const [busy, setBusy] = useState(false);
@@ -59,6 +63,7 @@ export default function InvoiceTransferReview({
                     Not received
                 </button>
             </div>
+            {aiCheck && receiptUrl && <ReceiptCheck key={receiptUrl} kind="invoice" id={paymentId} />}
             <p className="mt-2 text-xs text-white/45">Once you have checked your account, record the payment below to confirm it.</p>
 
             <ConfirmDialog

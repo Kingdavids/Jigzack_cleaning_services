@@ -24,6 +24,7 @@ import PageTabs from "@/components/dashboard/PageTabs";
 import { deleteInvoices } from "../cleanup-actions";
 import { isFullAdmin, isOwner } from "@/lib/auth/roles";
 import RegistrationFeeControls from "@/components/dashboard/RegistrationFeeControls";
+import { aiConfigured } from "@/lib/ai/claude";
 import { CustomerGroup, GroupFilter } from "@/components/dashboard/CustomerGroups";
 import AdvancePaymentChooser from "@/components/dashboard/AdvancePaymentChooser";
 import PrepaymentForm from "@/components/dashboard/PrepaymentForm";
@@ -722,6 +723,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
                                                                             reportedNote={fee.registration_fee_note ?? null}
                                                                             reportedAt={fee.registration_fee_submitted_at ? formatDate(fee.registration_fee_submitted_at) : null}
                                                                             paidText=""
+                                                                            aiCheck={aiConfigured()}
                                                                         />
                                                                     </div>
                                                                 ) : (

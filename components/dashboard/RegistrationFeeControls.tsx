@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { setRegistrationFee } from "@/app/admin/customer-actions";
+import ReceiptCheck from "@/components/dashboard/ReceiptCheck";
 
 // Confirm that a customer's ₦ registration fee arrived, or clear a report that
 // did not check out. The same "Mark as paid" also covers existing customers
@@ -18,6 +19,7 @@ export default function RegistrationFeeControls({
                                                     reportedAt,
                                                     paidText,
                                                     waived = false,
+                                                    aiCheck = false,
                                                 }: {
     profileId: string;
     paid: boolean;
@@ -27,6 +29,8 @@ export default function RegistrationFeeControls({
     reportedAt: string | null;
     paidText: string;
     waived?: boolean;
+    // Offer to have the AI read the receipt.
+    aiCheck?: boolean;
 }) {
     const router = useRouter();
     const [note, setNote] = useState("");
@@ -88,6 +92,7 @@ export default function RegistrationFeeControls({
                     ) : (
                         <p className="mt-1 text-white/45">No transfer proof attached.</p>
                     )}
+                    {aiCheck && receiptUrl && <ReceiptCheck kind="registration" id={profileId} />}
                 </div>
             ) : (
                 <p className="text-sm text-white/55">

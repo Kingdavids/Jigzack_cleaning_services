@@ -15,6 +15,8 @@ import { isFullAdmin, isOwner, isViewOnlyAdmin } from "@/lib/auth/roles";
 import { balanceOf, invoiceTotal, loadInstallments, loadInstallmentsSince } from "@/lib/billing/balance";
 import LiveRefresh from "@/components/dashboard/LiveRefresh";
 import { billToOf, personKey } from "@/lib/billing/billTo";
+import BriefingCard from "@/components/dashboard/BriefingCard";
+import { aiConfigured } from "@/lib/ai/claude";
 import { kgText, loadStock } from "@/lib/recyclables";
 import { loadCashflow, monthName, recyclablesProfit } from "@/lib/finance/cashflow";
 import { TIMEZONE } from "@/lib/config/business";
@@ -337,7 +339,10 @@ export default async function AdminPage() {
                     expenseTotal={pendingExpenses.length}
                     links={queueLinks}
                     canAct={isFullAdmin(profile)}
+                    aiOn={aiConfigured()}
                 />
+
+                {aiConfigured() && <BriefingCard />}
 
                 <TodayPickupsLine done={todayDone} total={todayTasks.length} />
 

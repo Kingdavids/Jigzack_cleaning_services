@@ -8,6 +8,7 @@ import RecordPaymentControl from "@/components/dashboard/RecordPaymentControl";
 import VoidPaymentButton from "@/components/dashboard/VoidPaymentButton";
 import InvoiceEditor from "@/components/dashboard/InvoiceEditor";
 import InvoiceTransferReview from "@/components/dashboard/InvoiceTransferReview";
+import { aiConfigured } from "@/lib/ai/claude";
 import { BulkCheckbox } from "@/components/dashboard/BulkSelect";
 import { billToOf } from "@/lib/billing/billTo";
 import SuspendedTag from "@/components/dashboard/SuspendedTag";
@@ -165,6 +166,7 @@ export default function AdminInvoiceCard({
                             reportedAt={formatDate(payment.transfer_reported_at)}
                             note={payment.transfer_note ?? null}
                             receiptUrl={receiptUrl}
+                            aiCheck={canAct && aiConfigured()}
                         />
                     )}
                     <InvoiceEditor

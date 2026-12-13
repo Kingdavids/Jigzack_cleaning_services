@@ -10,6 +10,7 @@ import { recordPayment } from "@/app/admin/actions/payments";
 import { reviewExpense } from "@/app/admin/actions/expenses";
 import { naira } from "@/lib/customer/billing";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
+import ReceiptCheck from "@/components/dashboard/ReceiptCheck";
 
 export type FeeItem = { profileId: string; name: string; reportedAt: string; note: string | null; receiptUrl: string | null };
 export type TransferItem = { paymentId: string; name: string; month: string; balance: number; reportedAt: string; note: string | null; receiptUrl: string | null };
@@ -27,6 +28,8 @@ type Props = {
     links: LinkItem[];
     // Supervisors can look but not change anything.
     canAct: boolean;
+    // Offer to have the AI read attached receipts.
+    aiOn?: boolean;
 };
 
 const button = "rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-50";
@@ -64,7 +67,7 @@ function Proof({ url }: { url: string | null }) {
     );
 }
 
-function FeeRow({ item, canAct }: { item: FeeItem; canAct: boolean }) {
+function FeeRow({ item, canAct, aiOn }: { item: FeeItem; canAct: boolean; aiOn: boolean }) {
     const router = useRouter();
     const [busy, setBusy] = useState<"confirm" | "waive" | "reject" | null>(null);
 
@@ -90,6 +93,7 @@ function FeeRow({ item, canAct }: { item: FeeItem; canAct: boolean }) {
                     Says they paid the registration fee, {item.reportedAt}. <Proof url={item.receiptUrl} />
                 </p>
                 {item.note && <p className="text-xs text-white/55">Note: {item.note}</p>}
+                {aiOn && canAct && item.receiptUrl && <ReceiptCheck kind="registration" id={item.profileId} />}
             </div>
             {canAct && (
                 <div className="flex flex-wrap gap-2">
@@ -108,7 +112,7 @@ function FeeRow({ item, canAct }: { item: FeeItem; canAct: boolean }) {
     );
 }
 
-function TransferRow({ item, canAct }: { item: TransferItem; canAct: boolean }) {
+function TransferRow({ item, canAct, aiOn }: { item: TransferItem; canAct: boolean; aiOn: boolean }) {
     const router = useRouter();
     const [asking, setAsking] = useState<"confirm" | "reject" | null>(null);
     const [busy, setBusy] = useState(false);
@@ -143,6 +147,7 @@ function TransferRow({ item, canAct }: { item: TransferItem; canAct: boolean }) 
                     Says they paid the {item.month} invoice by transfer, {item.reportedAt}. <Proof url={item.receiptUrl} />
                 </p>
                 {item.note && <p className="text-xs text-white/55">Note: {item.note}</p>}
+                {aiOn && canAct && item.receiptUrl && <ReceiptCheck kind="invoice" id={item.paymentId} />}
             </div>
             {canAct && (
                 <div className="flex flex-wrap gap-2">
@@ -219,7 +224,7 @@ function ExpenseRow({ item, canAct }: { item: ExpenseItem; canAct: boolean }) {
 // What needs a decision right now, with the buttons to make it, so most days an
 // admin never has to open another page. Anything that needs more care opens
 // its own page from a link.
-export default function NeedsYouQueue({ fees, feeTotal, transfers, transferTotal, expenses, expenseTotal, links, canAct }: Props) {
+export default function NeedsYouQueue({ fees, feeTotal, transfers, transferTotal, expenses, expenseTotal, links, canAct, aiOn = false }: Props) {
     const nothing = fees.length + transfers.length + expenses.length + links.length === 0;
 
     return (
@@ -238,14 +243,14 @@ export default function NeedsYouQueue({ fees, feeTotal, transfers, transferTotal
                     {transfers.length > 0 && (
                         <Group title="Invoice transfers to confirm" count={transferTotal} more={transferTotal - transfers.length} href="/admin/payments">
                             {transfers.map((item) => (
-                                <TransferRow key={item.paymentId} item={item} canAct={canAct} />
+                                <TransferRow key={item.paymentId} item={item} canAct={canAct} aiOn={aiOn} />
                             ))}
                         </Group>
                     )}
                     {fees.length > 0 && (
                         <Group title="Registration fees to confirm" count={feeTotal} more={feeTotal - fees.length} href="/admin/payments#registration-fees">
                             {fees.map((item) => (
-                                <FeeRow key={item.profileId} item={item} canAct={canAct} />
+                                <FeeRow key={item.profileId} item={item} canAct={canAct} aiOn={aiOn} />
                             ))}
                         </Group>
                     )}

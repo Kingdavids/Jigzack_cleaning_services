@@ -1,10 +1,13 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { runInvoiceGeneration, runScheduleGeneration } from "@/lib/billing/run";
 import { runBillingEmails } from "@/lib/billing/notify";
 import { billingMonthLabel, INVOICE_DAY } from "@/lib/billing/pricing";
 import { escapeHtml, sendEmail } from "@/lib/send-email";
+import { aiConfigured } from "@/lib/ai/claude";
+import { briefingHtml, loadBriefing, writeSummary } from "@/lib/ai/briefing";
+import { siteOrigin } from "@/lib/site-origin";
 import { TIMEZONE } from "@/lib/config/business";
 import { BUSINESS } from "@/lib/config/business";
 
@@ -131,6 +134,18 @@ export async function POST(request: NextRequest) {
         await sendEmail({ to, subject: `${BUSINESS.shortName} billing job summary`, html: lines.join("") });
     }
 
+    // The morning briefing to the admins, once the AI is switched on. It must
+    // never stop the rest of the job.
+    let briefed = false;
+
+    if (aiConfigured()) {
+        try {
+            briefed = await sendBriefing(supabase);
+        } catch (err) {
+            console.error("Daily briefing failed:", err);
+        }
+    }
+
     // Pickups whose date has passed are marked serviced. Quietly does nothing before the crew SQL has run.
     await supabase.rpc("mark_past_tasks_serviced");
 
@@ -140,5 +155,24 @@ export async function POST(request: NextRequest) {
         .delete()
         .lt("created_at", new Date(Date.now() - 60 * 86_400_000).toISOString());
 
-    return NextResponse.json({ ok: true, day: lagosDay, schedules, invoices, emails, purged });
+    return NextResponse.json({ ok: true, day: lagosDay, schedules, invoices, emails, purged, briefed });
+}
+
+async function sendBriefing(supabase: SupabaseClient) {
+    const facts = await loadBriefing(supabase);
+
+    // Without the AI's sentences the figures still go out.
+    const summary = await writeSummary(facts).catch((err) => {
+        console.error("Briefing summary failed:", err);
+        return null;
+    });
+
+    const { data: admins } = await supabase.from("profiles").select("email").eq("role", "admin").eq("status", "approved");
+    const to = (admins ?? []).map((a) => a.email as string).filter(Boolean);
+
+    return sendEmail({
+        to,
+        subject: `${BUSINESS.shortName} daily briefing, ${facts.day}`,
+        html: briefingHtml(facts, summary, `${await siteOrigin()}/admin`),
+    });
 }

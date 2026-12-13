@@ -24,7 +24,7 @@ export default function PrivacyPage() {
 
             <LegalPage
                 title="Privacy Policy"
-                updated="23 September 2026"
+                updated="13 December 2026"
                 intro={`This page explains what personal information ${BUSINESS.name} collects when you use our website and customer accounts, what we do with it, and the choices you have. We write it to follow the Nigeria Data Protection Act 2023.`}
             >
                 <LegalSection heading="Who we are">
@@ -100,6 +100,7 @@ export default function PrivacyPage() {
                             "Supabase, which hosts our database, sign-in and photo storage.",
                             "Railway, which hosts the website.",
                             "Resend, which sends our emails.",
+                            "Anthropic, whose Claude AI reads payment receipts for our administrators and writes their daily summary of the business.",
                             "Google Analytics, only if you accept analytics cookies.",
                         ]}
                     />

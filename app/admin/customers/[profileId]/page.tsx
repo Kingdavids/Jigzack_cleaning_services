@@ -6,6 +6,7 @@ import { isFullAdmin, isOwner } from "@/lib/auth/roles";
 import CustomerAccountControls from "@/components/dashboard/CustomerAccountControls";
 import InvitePropertyButton from "@/components/dashboard/InvitePropertyButton";
 import RegistrationFeeControls from "@/components/dashboard/RegistrationFeeControls";
+import { aiConfigured } from "@/lib/ai/claude";
 import { PAYMENT_RECEIPT_BUCKET } from "@/lib/bank-details";
 import { daysLeft } from "@/lib/admin/deletedCustomers";
 import { generateCustomerBilling } from "@/app/admin/actions/billing";
@@ -503,6 +504,7 @@ export default async function AdminCustomerDetailPage({
                                             reportedAt={feeSubmittedAt ? formatDate(feeSubmittedAt) : null}
                                             paidText={`${isWaivedFee(customer.registration_fee_reference) ? "No fee" : "Paid"} ${formatDate(customer.registration_fee_paid_at)}${customer.registration_fee_reference ? `. ${customer.registration_fee_reference}` : ""}`}
                                             waived={isWaivedFee(customer.registration_fee_reference)}
+                                            aiCheck={isFullAdmin(profile) && aiConfigured()}
                                         />
                                     ) : (
                                         <p className="text-sm text-white/70">
