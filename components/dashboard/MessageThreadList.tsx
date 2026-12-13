@@ -1,5 +1,6 @@
 'use client';
 
+import { RECEIPT_ACCEPT } from "@/lib/expenses";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
@@ -149,7 +150,7 @@ function ReplyForm({ parentId, replyAction }: { parentId: string; replyAction: R
                     <input
                         type="file"
                         name="attachment"
-                        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+                        accept={RECEIPT_ACCEPT}
                         onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
                         className="sr-only"
                     />
@@ -239,6 +240,24 @@ function DeleteForm({
     );
 }
 
+// Web addresses in a message become links. Only http and https are matched, so
+// nothing else can be made tappable.
+function WithLinks({ text }: { text: string }) {
+    return (
+        <>
+            {text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((part, index) =>
+                index % 2 === 1 ? (
+                    <a key={index} href={part} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2 break-all">
+                        {part}
+                    </a>
+                ) : (
+                    part
+                )
+            )}
+        </>
+    );
+}
+
 function MessageBubble({
                             message,
                             currentProfileId,
@@ -253,6 +272,29 @@ function MessageBubble({
     deleteGroupId?: string | null;
 }) {
     const isMine = message.from_profile_id === currentProfileId;
+
+    // An announcement is read rather than chatted about: full width, its subject
+    // as a heading, larger type and links that can be tapped.
+    if (message.is_broadcast) {
+        return (
+            <article className="space-y-3 rounded-2xl border border-sky-400/20 bg-white/[0.04] p-4 sm:p-5">
+                <header>
+                    <h3 className="text-lg font-bold leading-snug break-words">{message.subject}</h3>
+                    <p className="mt-1 text-xs text-white/50">
+                        {isMine ? "Sent by you" : (message.from_profile?.full_name ?? "Jigzack")} · {formatWhen(message.created_at)}
+                    </p>
+                </header>
+                <div className="max-w-prose select-text whitespace-pre-wrap text-[15px] leading-7 text-white/85 break-words [-webkit-touch-callout:default] [-webkit-user-select:text]">
+                    <WithLinks text={message.body} />
+                </div>
+                {message.attachment_path && <AttachmentLink path={message.attachment_path} name={message.attachment_name ?? null} />}
+                <div className="flex items-center gap-2 border-t border-white/10 pt-3">
+                    <CopyButton text={message.body} />
+                    {isMine && <DeleteForm messageId={message.id} groupId={deleteGroupId} deleteAction={deleteAction} />}
+                </div>
+            </article>
+        );
+    }
 
     return (
         <div className={`flex items-end gap-2 ${isMine ? "flex-row-reverse" : "flex-row"}`}>
@@ -272,7 +314,7 @@ function MessageBubble({
                             : "rounded-bl-sm border border-white/10 bg-white/[0.06] text-white/85"
                     }`}
                 >
-                    {message.body}
+                    <WithLinks text={message.body} />
                     {message.attachment_path && (
                         <AttachmentLink
                             path={message.attachment_path}
@@ -547,6 +589,7 @@ export default function MessageThreadList({
                                             Broadcast
                                         </span>
                                     )}
+                                    {root.attachment_path && <Paperclip aria-label="Has a file" className="h-3.5 w-3.5 shrink-0 text-white/40" />}
                                     {replies.length > 0 && (
                                         <span className="shrink-0 text-xs text-white/40">
                                             ({replies.length + 1})

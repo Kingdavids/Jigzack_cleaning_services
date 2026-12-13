@@ -44,6 +44,7 @@ export const ADMIN_SEARCH_INDEX: SearchEntry[] = [
     { label: "Tasks", description: "Every pickup: assign staff, reschedule, mark serviced", href: "/admin/tasks", keywords: ["pickups", "schedule", "assign", "crew"] },
     { label: "Uploads", description: "Before/after photos from completed pickups", href: "/admin/uploads", keywords: ["photos", "pictures"] },
 
+    { label: "News and tips", description: "Write and publish posts on the public website", href: "/admin/news", keywords: ["blog", "article", "post"] },
     { label: "Messages", description: "Conversations between admins, customers and employees", href: "/admin/messages", keywords: ["chat", "inbox"] },
     { label: "Broadcast message", description: "Send one message (and optional email) to many customers at once", href: "/admin/messages", keywords: ["mass message", "announcement", "notify everyone"] },
 

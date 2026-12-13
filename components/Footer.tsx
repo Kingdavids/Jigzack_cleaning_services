@@ -31,6 +31,7 @@ export default function Footer() {
                             <Link href="/" className="text-white/65 transition hover:text-amber-300">Home</Link>
                             <Link href="/services" className="text-white/65 transition hover:text-amber-300">Our Services</Link>
                             <Link href="/about" className="text-white/65 transition hover:text-amber-300">About Us</Link>
+                            <Link href="/news" className="text-white/65 transition hover:text-amber-300">News and tips</Link>
                             <Link href="/contact" className="text-white/65 transition hover:text-amber-300">Contact Us</Link>
                         </div>
                     </div>

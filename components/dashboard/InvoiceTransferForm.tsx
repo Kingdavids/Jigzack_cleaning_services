@@ -1,5 +1,6 @@
 'use client';
 
+import { RECEIPT_ACCEPT } from "@/lib/expenses";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -88,7 +89,7 @@ export default function InvoiceTransferForm({ paymentId, reported = false }: { p
                     id={`receipt-${paymentId}`}
                     name="receipt"
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept={RECEIPT_ACCEPT}
                     className="block w-full text-xs text-white/70 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-white/15"
                 />
             </div>

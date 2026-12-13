@@ -24,6 +24,7 @@ import {
     Scale,
     Recycle,
     ChevronDown,
+    Newspaper,
 } from "lucide-react";
 import { UserRole } from "@/lib/dashboard-types";
 import { useViewer } from "@/components/dashboard/ViewerContext";
@@ -42,6 +43,7 @@ const navConfig: Record<UserRole, NavGroup[]> = {
                 { label: "Tasks", href: "/admin/tasks", icon: ClipboardList },
                 { label: "Uploads", href: "/admin/uploads", icon: Camera },
                 { label: "Messages", href: "/admin/messages", icon: MessageSquare },
+                { label: "News", href: "/admin/news", icon: Newspaper },
             ],
         },
         {
