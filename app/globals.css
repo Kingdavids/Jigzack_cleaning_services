@@ -328,6 +328,44 @@ html {
   transform-origin: top center;
 }
 
+/* Home page: the zigzag draws itself, the alert card floats and some sections
+   rise in as they are reached. */
+@keyframes homeFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+.home-float {
+  animation: homeFloat 5s ease-in-out infinite;
+}
+
+@keyframes homeDraw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.zigzag-draw {
+  stroke-dasharray: 1;
+  animation: homeDraw 1.4s 0.5s ease-out both;
+}
+
+/* Only where the browser can tie an animation to scrolling; elsewhere the
+   sections are simply there. */
+@supports (animation-timeline: view()) {
+  .home-reveal {
+    animation: riseIn linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 60%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-float,
+  .home-reveal,
+  .zigzag-draw,
+  .animate-riseIn {
+    animation: none;
+  }
+}
+
 /* Invoices and receipts must print on exactly one A4 page. */
 @page {
     size: A4;
