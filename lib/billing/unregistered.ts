@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { billingMonthLabel, itemsTotal, type LineItem } from "@/lib/billing/pricing";
 import { accountKeyer, billToOf, phoneKey, sameProperty, type BillTo } from "@/lib/billing/billTo";
+import { balanceOf, loadWithPaid, type Payable, type UnpaidInvoice } from "@/lib/billing/balance";
 
 // People who are not registered on the app but are billed every month. Each has
 // a saved monthly charge, and the billing job on the 25th makes their invoice
@@ -278,6 +279,50 @@ export function invoicedForMonth(rows: InvoiceHistoryRow[], person: Unregistered
             isServiceInvoice(row) &&
             sameAccount(person, rowAccount(row))
     );
+}
+
+// ---------------------------------------------------------------
+// Arrears: what the same person still owes on older invoices.
+// ---------------------------------------------------------------
+
+export type UnregisteredInvoice = Payable & { id: string; bill_to?: unknown; invoice_month?: string | null; created_at: string };
+
+// Older invoices for the same person and property with money still owing,
+// oldest first. A newer invoice shows their total as its arrears. It is worked
+// out each time and never copied onto the invoice, so nothing is counted twice
+// and paying an old month takes it off. People are matched the way the
+// Payments page groups them.
+export function earlierUnpaidFor(rows: UnregisteredInvoice[], invoice: UnregisteredInvoice): UnpaidInvoice[] {
+    const billTo = billToOf(invoice);
+    if (!billTo) return [];
+
+    const keyOf = accountKeyer([invoice, ...rows].map((row) => billToOf(row)).filter((to): to is BillTo => Boolean(to)));
+    const key = keyOf(billTo);
+
+    return rows
+        .filter((row) => {
+            const to = billToOf(row);
+            return row.id !== invoice.id && row.created_at < invoice.created_at && to !== null && keyOf(to) === key && balanceOf(row) > 0;
+        })
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((row) => ({ id: row.id, month: row.invoice_month ?? row.created_at.slice(0, 10), created_at: row.created_at, balance: balanceOf(row) }));
+}
+
+export async function loadUnregisteredArrears(supabase: SupabaseClient, invoice: UnregisteredInvoice) {
+    const rows = await loadWithPaid(
+        (select) =>
+            supabase
+                .from("payments")
+                .select(select)
+                .is("customer_id", null)
+                .not("bill_to", "is", null)
+                .neq("status", "paid")
+                .order("created_at", { ascending: true })
+                .limit(5000),
+        "id, amount, arrears, status, invoice_month, created_at, bill_to"
+    );
+
+    return earlierUnpaidFor(rows as UnregisteredInvoice[], invoice);
 }
 
 // What happened for one person, in words an admin can read.
