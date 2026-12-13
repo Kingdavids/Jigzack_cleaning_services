@@ -16,6 +16,7 @@ import { balanceOf, invoiceTotal, loadInstallments, loadInstallmentsSince } from
 import LiveRefresh from "@/components/dashboard/LiveRefresh";
 import { billToOf, personKey } from "@/lib/billing/billTo";
 import BriefingCard from "@/components/dashboard/BriefingCard";
+import TelegramSection from "@/components/dashboard/TelegramSection";
 import { aiConfigured } from "@/lib/ai/claude";
 import { kgText, loadStock } from "@/lib/recyclables";
 import { loadCashflow, monthName, recyclablesProfit } from "@/lib/finance/cashflow";
@@ -343,6 +344,8 @@ export default async function AdminPage() {
                 />
 
                 {aiConfigured() && <BriefingCard />}
+
+                <TelegramSection profileId={profile.id} />
 
                 <TodayPickupsLine done={todayDone} total={todayTasks.length} />
 

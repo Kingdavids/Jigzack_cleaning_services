@@ -1,15 +1,16 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { answerQuestion } from "@/lib/ai/assistant";
 import { briefingText, loadBriefing, writeSummary, type BriefingFacts } from "@/lib/ai/briefing";
 import { aiConfigured, aiErrorMessage } from "@/lib/ai/claude";
 import { BUSINESS } from "@/lib/config/business";
-import { sendTelegram, telegramAdmins, telegramCall, telegramConfigured } from "@/lib/telegram/bot";
+import { sendTelegram, telegramCall, telegramConfigured } from "@/lib/telegram/bot";
+import { claimLinkCode, linkedAdmins, serviceClient, unlink } from "@/lib/telegram/links";
 
 // The admins' assistant on Telegram: it passes on the dashboard's alerts,
 // sends the briefing and answers questions. It runs inside the app's own
 // server and asks Telegram for new messages, so no public address is needed.
 
-export type TelegramMessage = { chat: { id: number; type: string }; text?: string };
+export type TelegramMessage = { chat: { id: number; type: string; username?: string; first_name?: string }; text?: string };
 
 const HELP = `I am the ${BUSINESS.shortName} assistant.
 
@@ -18,32 +19,13 @@ I will message you when something needs your attention, and you can ask me thing
 - What pickups are there today?
 - How much did we collect this month?
 
-Send /briefing for the day's summary. I can read the records but not change them.`;
+Send /briefing for the day's summary, or /stop to disconnect. I can read the records but not change them.`;
 
 // The last few exchanges in each chat, so a follow-up question makes sense.
 const history = new Map<string, string[]>();
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-// The listed chats whose account is still an approved admin.
-async function linkedAdmins(supabase: SupabaseClient) {
-    const listed = [...telegramAdmins()];
-    if (!listed.length) return [];
-
-    const { data, error } = await supabase
-        .from("profiles")
-        .select("id, email")
-        .eq("role", "admin")
-        .eq("status", "approved")
-        .in("email", listed.map(([, email]) => email));
-
-    if (error) throw new Error(`Admin lookup: ${error.message}`);
-
-    const ids = new Map((data ?? []).map((p) => [String(p.email).toLowerCase(), p.id as string]));
-
-    return listed.flatMap(([chatId, email]) => (ids.has(email) ? [{ chatId, id: ids.get(email)! }] : []));
-}
 
 async function briefing(supabase: SupabaseClient) {
     const facts = await loadBriefing(supabase);
@@ -69,15 +51,28 @@ export async function handleMessage(supabase: SupabaseClient, message: TelegramM
     if (message.chat.type !== "private") return;
 
     const chatId = String(message.chat.id);
-    const admin = (await linkedAdmins(supabase)).find((a) => a.chatId === chatId);
+    const text = message.text?.trim().slice(0, 1000);
 
-    // A stranger learns only their own chat number, which an admin needs to add them.
-    if (!admin) {
-        await sendTelegram(chatId, `This is a private bot. Your chat ID is ${chatId}.`);
-        return;
+    // Tapping "Connect Telegram" in the dashboard arrives as /start and a code.
+    const code = text?.match(/^\/start\s+(\S+)$/)?.[1];
+
+    if (code) {
+        const name = message.chat.username ? `@${message.chat.username}` : message.chat.first_name ?? null;
+        const connected = await claimLinkCode(supabase, code, chatId, name);
+
+        return sendTelegram(chatId, connected ? `Connected.\n\n${HELP}` : "That link has expired. Tap Connect Telegram in your dashboard again.");
     }
 
-    const text = message.text?.trim().slice(0, 1000);
+    // A stranger learns nothing about the business.
+    if (!(await linkedAdmins(supabase)).some((a) => a.chatId === chatId)) {
+        return sendTelegram(chatId, "This is a private bot. To use it, tap Connect Telegram in your admin dashboard.");
+    }
+
+    if (text === "/stop") {
+        await unlink(supabase, "chat_id", chatId);
+        history.delete(chatId);
+        return sendTelegram(chatId, "Disconnected. I will not message you again.");
+    }
 
     if (!text) return sendTelegram(chatId, "I can only read typed messages for now.");
     if (text === "/start" || text === "/help") return sendTelegram(chatId, HELP);
@@ -113,9 +108,8 @@ export function alertText(alerts: Alert[]) {
 // for an admin is passed on to their phone.
 async function forwardAlerts(supabase: SupabaseClient, sent: Map<string, number>, startedAt: number) {
     const lookBack = 10 * 60_000;
-    const from = new Date(Math.max(startedAt, Date.now() - lookBack)).toISOString();
-
     for (const admin of await linkedAdmins(supabase)) {
+        const from = new Date(Math.max(startedAt, Date.now() - lookBack, admin.linkedAt)).toISOString();
         const { data, error } = await supabase
             .from("notifications")
             .select("id, title, body")
@@ -171,10 +165,9 @@ async function watch(supabase: SupabaseClient) {
 export function startTelegramAssistant() {
     if (!telegramConfigured()) return;
 
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const supabase = serviceClient();
 
-    if (!url || !key) {
+    if (!supabase) {
         console.warn("Telegram assistant is off: SUPABASE_SERVICE_ROLE_KEY is not set.");
         return;
     }
@@ -184,9 +177,7 @@ export function startTelegramAssistant() {
     if (state.telegramAssistant) return;
     state.telegramAssistant = true;
 
-    const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-
     void listen(supabase);
     void watch(supabase);
-    console.log(`Telegram assistant started for ${telegramAdmins().size} admin chats.`);
+    console.log("Telegram assistant started.");
 }

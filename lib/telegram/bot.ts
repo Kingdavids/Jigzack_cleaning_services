@@ -4,20 +4,6 @@ const token = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
 
 export const telegramConfigured = () => Boolean(token());
 
-// Who the bot talks to: "chat_id:admin_email", separated by commas. Only
-// private chats, so a group added by mistake never sees the business.
-export function telegramAdmins(value = process.env.TELEGRAM_ADMINS ?? "") {
-    const admins = new Map<string, string>();
-
-    for (const entry of value.split(",")) {
-        const [chat, email] = entry.split(":").map((part) => part.trim());
-
-        if (/^\d+$/.test(chat) && email?.includes("@")) admins.set(chat, email.toLowerCase());
-    }
-
-    return admins;
-}
-
 export async function telegramCall<T>(method: string, body: Record<string, unknown>, timeout = 15_000): Promise<T> {
     const response = await fetch(`https://api.telegram.org/bot${token()}/${method}`, {
         method: "POST",
@@ -30,6 +16,15 @@ export async function telegramCall<T>(method: string, body: Record<string, unkno
     if (!answer.ok) throw new Error(`Telegram ${method}: ${answer.description ?? response.status}`);
 
     return answer.result;
+}
+
+let username: string | undefined;
+
+// The bot's @name, for the link that opens it.
+export async function botUsername() {
+    username ??= (await telegramCall<{ username: string }>("getMe", {})).username;
+
+    return username;
 }
 
 // Telegram refuses messages over 4096 characters, so long ones go in pieces,
