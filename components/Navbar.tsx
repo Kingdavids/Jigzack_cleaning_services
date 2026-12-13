@@ -11,6 +11,7 @@ const NAV_LINKS = [
     { href: '/', label: 'Home' },
     { href: '/services', label: 'Our Services' },
     { href: '/about', label: 'About Us' },
+    { href: '/news', label: 'News' },
     { href: '/contact', label: 'Contact Us' },
 ];
 
@@ -32,7 +33,7 @@ export default function Navbar() {
                         </span>
                     </Link>
 
-                    <nav className="hidden flex-1 items-center justify-center gap-8 md:flex lg:gap-10">
+                    <nav className="hidden flex-1 items-center justify-center gap-7 whitespace-nowrap lg:flex xl:gap-10">
                         {NAV_LINKS.map((link) => (
                             <Link
                                 key={link.href}
@@ -58,7 +59,7 @@ export default function Navbar() {
                             onClick={() => setOpen((v) => !v)}
                             aria-label={open ? "Close menu" : "Open menu"}
                             aria-expanded={open}
-                            className="shrink-0 rounded-lg border border-white/10 bg-white/5 p-2 text-white transition hover:bg-white/10 md:hidden"
+                            className="shrink-0 rounded-lg border border-white/10 bg-white/5 p-2 text-white transition hover:bg-white/10 lg:hidden"
                         >
                             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
                         </button>
@@ -68,7 +69,7 @@ export default function Navbar() {
 
             <div
                 className={[
-                    "overflow-hidden border-t border-white/10 transition-[max-height] duration-300 ease-out md:hidden",
+                    "overflow-hidden border-t border-white/10 transition-[max-height] duration-300 ease-out lg:hidden",
                     open ? "max-h-96" : "max-h-0 border-t-0",
                 ].join(" ")}
             >

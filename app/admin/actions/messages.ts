@@ -117,6 +117,10 @@ export async function sendBroadcast(
         return { success: true };
     }
 
+    // One stored file, pointed at by every recipient's copy.
+    const attachment = await saveMessageAttachment(supabase, profile.id, formData);
+    if (attachment && "error" in attachment) return { success: false, error: attachment.error };
+
     const groupId = randomUUID();
     const rows = recipients.map((r) => ({
         from_profile_id: profile.id,
@@ -125,18 +129,20 @@ export async function sendBroadcast(
         body,
         is_broadcast: true,
         group_id: groupId,
+        ...(attachment ? { attachment_path: attachment.path, attachment_name: attachment.name } : {}),
     }));
 
     const { error } = await supabase.from("messages").insert(rows);
 
     if (error) {
         console.error("broadcast insert error:", error.message);
+        if (attachment) await removeUnreferencedAttachments(supabase, [attachment.path]);
         return { success: false, error: "Could not send broadcast. Please try again." };
     }
 
     // A copy in their inbox too, not just the in-app message. Best effort: an
     // email problem never undoes the broadcast that has already been sent.
-    const emailed = await emailEachRecipient(recipients, subject, body).catch(() => 0);
+    const emailed = await emailEachRecipient(recipients, subject, body, attachment ? (formData.get("attachment") as File) : null).catch(() => 0);
 
     await logActivity(
         supabase,

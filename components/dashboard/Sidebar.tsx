@@ -22,6 +22,7 @@ import {
     type LucideIcon,
     Scale,
     Recycle,
+    Newspaper,
 } from "lucide-react";
 import { UserRole } from "@/lib/dashboard-types";
 import { useViewer } from "@/components/dashboard/ViewerContext";
@@ -37,6 +38,7 @@ const navConfig: Record<UserRole, { label: string; href: string; icon: LucideIco
         { label: "Tasks", href: "/admin/tasks", icon: ClipboardList },
         { label: "Uploads", href: "/admin/uploads", icon: Camera },
         { label: "Messages", href: "/admin/messages", icon: MessageSquare },
+        { label: "News", href: "/admin/news", icon: Newspaper },
         { label: "Payments", href: "/admin/payments", icon: CreditCard },
         { label: "Expenses", href: "/admin/expenses", icon: Receipt },
         { label: "Money in & out", href: "/admin/finance", icon: Scale },

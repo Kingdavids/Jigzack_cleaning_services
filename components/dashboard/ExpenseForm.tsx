@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { submitExpense } from "@/app/employee/actions";
-import { GENERAL_EXPENSE_CATEGORIES } from "@/lib/expenses";
+import { GENERAL_EXPENSE_CATEGORIES, RECEIPT_ACCEPT } from "@/lib/expenses";
 
 const fieldClass =
     "h-11 w-full rounded-xl border border-white/10 bg-white/8 px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-amber-300/50";
@@ -179,7 +179,7 @@ export default function ExpenseForm({
                     id="expense-receipt"
                     name="receipt"
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept={RECEIPT_ACCEPT}
                     className="block w-full text-sm text-white/70 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-white/15"
                 />
             </div>

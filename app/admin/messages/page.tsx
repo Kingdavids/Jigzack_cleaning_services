@@ -140,7 +140,6 @@ export default async function AdminMessagesPage() {
                         submitLabel="Send Broadcast"
                         submitPendingLabel="Broadcasting…"
                         successMessage="Broadcast sent"
-                        attachments={false}
                         className="space-y-3 rounded-xl border border-sky-400/20 bg-gradient-to-b from-sky-400/[0.06] to-transparent p-4"
                     >
                         <div className="flex items-center gap-2 text-sky-300">
@@ -175,7 +174,7 @@ export default async function AdminMessagesPage() {
                             name="body"
                             placeholder="Announcement"
                             required
-                            className="min-h-[90px] w-full rounded-xl border border-white/10 bg-white/8 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30"
+                            className="min-h-[180px] w-full rounded-xl border border-white/10 bg-white/8 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30"
                         />
 
                         <p className="text-xs text-white/40">

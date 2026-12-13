@@ -3802,3 +3802,42 @@ alter table public.expenses
     check (category in ('fuel', 'transport', 'repairs', 'supplies', 'meals', 'recyclables', 'recyclables_transport', 'recyclables_loading', 'recyclables_gate', 'recyclables_other', 'other'));
 
 select 'done' as result;
+
+-- ============================================================
+-- News and tips (also in supabase/news-2026-12.sql, which adds starter posts)
+-- ============================================================
+create table if not exists public.news_posts (
+    id uuid primary key default gen_random_uuid(),
+    slug text not null unique,
+    title text not null check (char_length(title) between 1 and 160),
+    summary text not null check (char_length(summary) between 1 and 400),
+    body text not null check (char_length(body) between 1 and 20000),
+    category text not null default 'news' check (category in ('news', 'tips')),
+    source_name text,
+    source_url text check (source_url is null or source_url ~* '^https?://'),
+    published boolean not null default false,
+    published_at timestamptz not null default now(),
+    created_by uuid references public.profiles (id) on delete set null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+alter table public.news_posts enable row level security;
+
+grant select on public.news_posts to anon, authenticated;
+grant insert, update, delete on public.news_posts to authenticated;
+
+-- Anyone, signed in or not, reads what has been published.
+drop policy if exists "news_public_read" on public.news_posts;
+create policy "news_public_read" on public.news_posts
+    for select using (published);
+
+-- Every admin, view-only ones included, can also see drafts.
+drop policy if exists "news_staff_read" on public.news_posts;
+create policy "news_staff_read" on public.news_posts
+    for select to authenticated using (public.is_staff_reader());
+
+-- Only full admins write.
+drop policy if exists "news_admin_write" on public.news_posts;
+create policy "news_admin_write" on public.news_posts
+    for all to authenticated using (public.is_admin()) with check (public.is_admin());

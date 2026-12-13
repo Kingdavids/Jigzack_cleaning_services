@@ -42,6 +42,10 @@ export const categoryLabel = (value: string) => EXPENSE_CATEGORIES.find((c) => c
 export const RECEIPT_BUCKET = "expense-receipts";
 export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 
+// What the file pickers offer. HEIC is left out on purpose: iPhones then send a
+// JPEG instead, which opens on every device. The server still accepts HEIC.
+export const RECEIPT_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+
 export const RECEIPT_EXTENSIONS: Record<string, string> = {
     "image/jpeg": "jpg",
     "image/png": "png",

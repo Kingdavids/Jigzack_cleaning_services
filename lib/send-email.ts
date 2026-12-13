@@ -15,11 +15,14 @@ export async function sendEmail({
                                          subject,
                                          html,
                                          replyTo,
+                                         attachments,
                                      }: {
     to: string[];
     subject: string;
     html: string;
     replyTo?: string;
+    // Each file's content is base64 text.
+    attachments?: { filename: string; content: string }[];
 }) {
     const apiKey = process.env.RESEND_API_KEY;
 
@@ -39,7 +42,7 @@ export async function sendEmail({
                 Authorization: `Bearer ${apiKey}`,
                 "Content-Type": "application/json",
             },
-            body: JSON.stringify({ from, to, subject, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
+            body: JSON.stringify({ from, to, subject, html, ...(replyTo ? { reply_to: replyTo } : {}), ...(attachments ? { attachments } : {}) }),
         });
 
         if (!response.ok) {

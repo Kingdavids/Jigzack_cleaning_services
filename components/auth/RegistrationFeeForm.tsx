@@ -1,5 +1,6 @@
 'use client';
 
+import { RECEIPT_ACCEPT } from "@/lib/expenses";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -163,7 +164,7 @@ export default function RegistrationFeeForm({ reported = false }: { reported?: b
                         id="fee-receipt"
                         name="receipt"
                         type="file"
-                        accept="image/*,application/pdf"
+                        accept={RECEIPT_ACCEPT}
                         className="block w-full text-sm text-white/70 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-white/15"
                     />
                 </div>
