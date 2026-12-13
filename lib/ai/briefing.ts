@@ -46,30 +46,75 @@ export function pickupCounts(tasks: TaskForBriefing[], yesterday: string, today:
     };
 }
 
-export type InvoiceForBriefing = { key: string; name: string; balance: number };
+export type InvoiceForBriefing = { key: string; name: string; balance: number; month?: string | null };
 
 export function owedSummary(invoices: InvoiceForBriefing[]) {
-    const accounts = new Map<string, { name: string; invoices: number; owed: number }>();
+    // Invoices arrive oldest first, so the first month seen is the oldest owed.
+    const accounts = new Map<string, { name: string; invoices: number; owed: number; since: string | null }>();
 
     for (const invoice of invoices) {
         if (invoice.balance <= 0) continue;
 
-        const account = accounts.get(invoice.key) ?? { name: invoice.name, invoices: 0, owed: 0 };
+        const account = accounts.get(invoice.key) ?? { name: invoice.name, invoices: 0, owed: 0, since: invoice.month ?? null };
         account.invoices += 1;
         account.owed += invoice.balance;
         accounts.set(invoice.key, account);
     }
 
-    const all = [...accounts.values()];
-    const behind = all.filter((a) => a.invoices >= 2).sort((a, b) => b.owed - a.owed);
+    const all = [...accounts.values()].sort((a, b) => b.owed - a.owed);
+    const behind = all.filter((a) => a.invoices >= 2);
 
     return {
         money: { owed: all.reduce((sum, a) => sum + a.owed, 0), accountsOwing: all.length, accountsTwoOrMoreBehind: behind.length },
-        furthestBehind: behind.slice(0, 5),
+        furthestBehind: behind.slice(0, 5).map(({ name, invoices, owed }) => ({ name, invoices, owed })),
+        accounts: all,
     };
 }
 
-const lagosDate = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: TIMEZONE });
+export const lagosDate = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: TIMEZONE });
+
+type UnpaidRow = Parameters<typeof balanceOf>[0] & {
+    id: string;
+    customer_id: string | null;
+    invoice_month?: string | null;
+    created_at: string;
+    transfer_reported_at?: string | null;
+    customer: { full_name: string | null } | null;
+    bill_to?: unknown;
+};
+
+// Every invoice not yet paid, oldest first. The database hands out at most
+// 1000 rows at a time, so it is read in pages.
+export async function loadUnpaid(supabase: SupabaseClient) {
+    const rows: UnpaidRow[] = [];
+
+    for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase
+            .from("payments")
+            .select("*, customer:profiles!payments_customer_id_fkey(full_name)")
+            .neq("status", "paid")
+            .order("created_at", { ascending: true })
+            .order("id")
+            .range(from, from + 999);
+
+        if (error) throw new Error(`Unpaid invoices: ${error.message}`);
+
+        rows.push(...((data ?? []) as unknown as UnpaidRow[]));
+        if ((data?.length ?? 0) < 1000) break;
+    }
+
+    return rows.map((row) => {
+        const billTo = billToOf(row as never);
+
+        return {
+            key: row.customer_id ?? (billTo ? personKey(billTo) : row.id),
+            name: row.customer?.full_name ?? billTo?.full_name ?? "Unknown customer",
+            balance: balanceOf(row),
+            month: row.invoice_month ?? row.created_at.slice(0, 10),
+            transferReportedAt: row.transfer_reported_at ?? null,
+        };
+    });
+}
 
 export async function loadBriefing(supabase: SupabaseClient, now = new Date()): Promise<BriefingFacts> {
     const today = lagosDate(now);
@@ -79,7 +124,7 @@ export async function loadBriefing(supabase: SupabaseClient, now = new Date()): 
 
     const [tasks, unpaid, installments, advances, fees, signups, expenses, admins] = await Promise.all([
         supabase.from("tasks").select("status, scheduled_date, completed_at, employee_id").in("scheduled_date", [yesterday, today]),
-        supabase.from("payments").select("*, customer:profiles!payments_customer_id_fkey(full_name)").neq("status", "paid"),
+        loadUnpaid(supabase),
         supabase.from("payment_installments").select("amount").gte("paid_at", from).lt("paid_at", to),
         supabase.from("prepayments").select("amount").gte("paid_at", from).lt("paid_at", to),
         supabase.from("customers").select("id", { count: "exact", head: true }).not("registration_fee_submitted_at", "is", null).eq("registration_fee_paid", false),
@@ -90,33 +135,13 @@ export async function loadBriefing(supabase: SupabaseClient, now = new Date()): 
 
     // Without pickups or invoices the briefing would be wrong, not just short.
     if (tasks.error) throw new Error(`Briefing tasks: ${tasks.error.message}`);
-    if (unpaid.error) throw new Error(`Briefing invoices: ${unpaid.error.message}`);
 
     const adminIds = (admins.data ?? []).map((a) => a.id as string);
     const unread = adminIds.length
         ? (await supabase.from("messages").select("id, group_id").in("to_profile_id", adminIds).is("read_at", null)).data ?? []
         : [];
 
-    type Row = Parameters<typeof balanceOf>[0] & {
-        id: string;
-        customer_id: string | null;
-        transfer_reported_at?: string | null;
-        customer: { full_name: string | null } | null;
-        bill_to?: unknown;
-    };
-    const rows = (unpaid.data ?? []) as unknown as Row[];
-
-    const owed = owedSummary(
-        rows.map((row) => {
-            const billTo = billToOf(row as never);
-
-            return {
-                key: row.customer_id ?? (billTo ? personKey(billTo) : row.id),
-                name: row.customer?.full_name ?? billTo?.full_name ?? "Unknown customer",
-                balance: balanceOf(row),
-            };
-        })
-    );
+    const owed = owedSummary(unpaid);
 
     const sum = (list: { amount: number | string }[] | null) => (list ?? []).reduce((total, item) => total + Number(item.amount ?? 0), 0);
     const counts = pickupCounts((tasks.data ?? []) as TaskForBriefing[], yesterday, today);
@@ -126,7 +151,7 @@ export async function loadBriefing(supabase: SupabaseClient, now = new Date()): 
         yesterday: { ...counts.yesterday, collected: sum(installments.data) + sum(advances.data) },
         today: counts.today,
         waiting: {
-            transfersToConfirm: rows.filter((row) => row.transfer_reported_at).length,
+            transfersToConfirm: unpaid.filter((invoice) => invoice.transferReportedAt).length,
             registrationFeesToConfirm: fees.count ?? 0,
             signups: signups.count ?? 0,
             expenses: (expenses.data ?? []).length,
@@ -149,6 +174,20 @@ export function briefingLines(facts: BriefingFacts) {
         `Waiting: ${waiting.signups} sign-ups, ${waiting.expenses} staff expenses (${naira(waiting.expensesTotal)}), ${waiting.unreadMessages} unread messages.`,
         `Owed: ${naira(money.owed)} by ${money.accountsOwing} accounts, ${money.accountsTwoOrMoreBehind} of them two or more invoices behind.`,
     ];
+}
+
+// The briefing as a phone message.
+export function briefingText(facts: BriefingFacts, summary: string | null) {
+    const behind = facts.furthestBehind.map((a) => `- ${a.name}: ${naira(a.owed)} over ${a.invoices} invoices`);
+
+    return [
+        `Daily briefing, ${facts.day}`,
+        summary,
+        briefingLines(facts).join("\n"),
+        behind.length ? ["Furthest behind:", ...behind].join("\n") : null,
+    ]
+        .filter(Boolean)
+        .join("\n\n");
 }
 
 const SYSTEM = `You write the morning briefing for the people who run a waste collection company in Nigeria.

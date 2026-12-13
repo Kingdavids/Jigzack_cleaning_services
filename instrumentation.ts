@@ -5,6 +5,15 @@ import type { Instrumentation } from "next";
 // (comma separated) to turn it on; without it errors only appear in the
 // Railway logs, as before.
 
+// Runs once when the server starts: the admins' Telegram assistant, which does
+// nothing until TELEGRAM_BOT_TOKEN is set.
+export async function register() {
+    if (process.env.NEXT_RUNTIME === "nodejs") {
+        const { startTelegramAssistant } = await import("@/lib/telegram/assistant");
+        startTelegramAssistant();
+    }
+}
+
 const lastSent = new Map<string, number>();
 const COOLDOWN_MS = 60 * 60 * 1000;
 

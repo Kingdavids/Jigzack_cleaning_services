@@ -100,7 +100,8 @@ export default function PrivacyPage() {
                             "Supabase, which hosts our database, sign-in and photo storage.",
                             "Railway, which hosts the website.",
                             "Resend, which sends our emails.",
-                            "Anthropic, whose Claude AI reads payment receipts for our administrators and writes their daily summary of the business.",
+                            "Anthropic, whose Claude AI reads payment receipts for our administrators, writes their daily summary and answers their questions about the business.",
+                            "Telegram, which carries alerts and summaries to our administrators' phones.",
                             "Google Analytics, only if you accept analytics cookies.",
                         ]}
                     />

@@ -8,6 +8,8 @@ import { escapeHtml, sendEmail } from "@/lib/send-email";
 import { aiConfigured } from "@/lib/ai/claude";
 import { briefingHtml, loadBriefing, writeSummary } from "@/lib/ai/briefing";
 import { siteOrigin } from "@/lib/site-origin";
+import { sendBriefingToTelegram } from "@/lib/telegram/assistant";
+import { telegramConfigured } from "@/lib/telegram/bot";
 import { TIMEZONE } from "@/lib/config/business";
 import { BUSINESS } from "@/lib/config/business";
 
@@ -134,11 +136,11 @@ export async function POST(request: NextRequest) {
         await sendEmail({ to, subject: `${BUSINESS.shortName} billing job summary`, html: lines.join("") });
     }
 
-    // The morning briefing to the admins, once the AI is switched on. It must
-    // never stop the rest of the job.
+    // The morning briefing to the admins, by email once the AI is switched on
+    // and on Telegram once that is. It must never stop the rest of the job.
     let briefed = false;
 
-    if (aiConfigured()) {
+    if (aiConfigured() || telegramConfigured()) {
         try {
             briefed = await sendBriefing(supabase);
         } catch (err) {
@@ -162,10 +164,21 @@ async function sendBriefing(supabase: SupabaseClient) {
     const facts = await loadBriefing(supabase);
 
     // Without the AI's sentences the figures still go out.
-    const summary = await writeSummary(facts).catch((err) => {
-        console.error("Briefing summary failed:", err);
-        return null;
-    });
+    const summary = aiConfigured()
+        ? await writeSummary(facts).catch((err) => {
+              console.error("Briefing summary failed:", err);
+              return null;
+          })
+        : null;
+
+    const telegram = telegramConfigured()
+        ? await sendBriefingToTelegram(supabase, facts, summary).catch((err) => {
+              console.error("Telegram briefing failed:", err instanceof Error ? err.message : err);
+              return false;
+          })
+        : false;
+
+    if (!aiConfigured()) return telegram;
 
     const { data: admins } = await supabase.from("profiles").select("email").eq("role", "admin").eq("status", "approved");
     const to = (admins ?? []).map((a) => a.email as string).filter(Boolean);
