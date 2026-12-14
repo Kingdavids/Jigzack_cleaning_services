@@ -27,7 +27,7 @@ export default function DashboardShell({
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
     return (
-        <div className="min-h-screen bg-[#0a0a0b] text-white">
+        <div className="dash-glow min-h-screen bg-[#0a0a0b] text-white">
             <OpenFromHash />
             <div className="grid min-h-screen lg:grid-cols-[260px_1fr]">
                 <Sidebar role={role} open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} unreadCount={unreadCount} />

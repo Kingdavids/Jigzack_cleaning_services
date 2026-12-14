@@ -13,13 +13,22 @@ interface StatCardProps {
     tone?: "default" | "alert";
 }
 
+const ACCENTS = ["accent-violet", "accent-cyan", "accent-pink", "accent-emerald", "accent-amber"] as const;
+
+// The same label always gets the same colour, so cards keep their colour between visits.
+export function accentFor(label: string): (typeof ACCENTS)[number] {
+    let sum = 0;
+    for (const ch of label) sum = (sum + ch.charCodeAt(0)) % 997;
+    return ACCENTS[sum % ACCENTS.length];
+}
+
 export default function StatCard({ label, value, helper, icon: Icon, href, tone = "default" }: StatCardProps) {
     const body = (
         <>
             <div className="flex items-start justify-between gap-3">
                 <p className="text-sm font-medium text-white/55">{label}</p>
                 {Icon && (
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-black">
+                    <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${accentFor(label)}`}>
                         <Icon className="h-4 w-4" />
                     </div>
                 )}
