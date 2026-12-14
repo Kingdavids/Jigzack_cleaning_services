@@ -2,7 +2,7 @@ import "./globals.css";
 
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Poppins } from "next/font/google";
 import { AuthProvider } from "@/components/context/AuthProvider";
 import { Toaster } from "sonner";
 import { ThemeProvider } from "next-themes";
@@ -12,8 +12,10 @@ import RegisterServiceWorker from "@/components/RegisterServiceWorker";
 import { SITE, organizationJsonLd, websiteJsonLd } from "@/lib/seo";
 import { BUSINESS } from "@/lib/config/business";
 
-const jakarta = Plus_Jakarta_Sans({
+// A light, thin typeface. Weights run from 200 to 600 so headings still stand out.
+const jakarta = Poppins({
     subsets: ["latin"],
+    weight: ["200", "300", "400", "500", "600"],
     variable: "--font-jakarta",
     display: "swap",
 });

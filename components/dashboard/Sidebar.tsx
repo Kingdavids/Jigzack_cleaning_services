@@ -129,7 +129,7 @@ function NavLink({ item, pathname, count, onNavigate }: { item: NavItem; pathnam
             onClick={onNavigate}
             aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
-                isCurrent(pathname, item.href) ? "bg-amber-400/15 text-amber-300" : "text-white/65 hover:bg-white/[0.06] hover:text-white"
+                isCurrent(pathname, item.href) ? "bg-gradient-to-r from-violet-500/25 to-pink-500/15 text-violet-300" : "text-white/65 hover:bg-white/[0.06] hover:text-white"
             }`}
         >
             <Icon size={17} />
@@ -204,7 +204,7 @@ function SidebarNav({
     return (
         <>
             <Link href="/" onClick={onNavigate} className="mb-8 flex items-center gap-3 px-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-slate-950">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl accent-violet">
                     <Sparkles size={17} />
                 </div>
                 <div>
