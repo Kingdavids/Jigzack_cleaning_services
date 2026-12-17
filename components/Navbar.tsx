@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import ThemeToggle from '@/components/ThemeToggle';
 import { BUSINESS } from "@/lib/config/business";
+import { FestiveLights, LogoHat } from "@/components/christmas/Christmas";
 
 const NAV_LINKS = [
     { href: '/', label: 'Home' },
@@ -19,6 +20,7 @@ export default function Navbar() {
 
     return (
         <header className="fixed top-0 left-0 right-0 z-50 border-b border-white/10 bg-slate-950/70 backdrop-blur-xl">
+            <FestiveLights />
             <div className="mx-auto max-w-7xl px-6 py-4 md:px-10">
                 <div className="flex items-center justify-between gap-6">
                     <Link
@@ -26,7 +28,9 @@ export default function Navbar() {
                         onClick={() => setOpen(false)}
                         className="flex shrink-0 items-center gap-2 text-xl font-extrabold tracking-tight text-amber-500"
                     >
-                        <Image src="/images/logo-mark.png" alt="" width={32} height={32} className="h-8 w-8" priority />
+                        <LogoHat>
+                            <Image src="/images/logo-mark.png" alt="" width={32} height={32} className="h-8 w-8" priority />
+                        </LogoHat>
                         <span>
                             {BUSINESS.shortName}<span className="text-amber-300">.</span>
                         </span>

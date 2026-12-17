@@ -11,6 +11,7 @@ import { playNotificationSound } from "@/lib/notification-sound";
 import type { UserRole } from "@/lib/dashboard-types";
 import { LEVEL_LABEL, useViewer } from "@/components/dashboard/ViewerContext";
 import NotificationBell from "@/components/dashboard/NotificationBell";
+import { FestiveLights } from "@/components/christmas/Christmas";
 import AccountMenu from "@/components/dashboard/AccountMenu";
 import DashboardSearch from "@/components/dashboard/DashboardSearch";
 import QuickActions from "@/components/dashboard/QuickActions";
@@ -216,6 +217,7 @@ export default function Topbar({
 
     return (
         <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0a0b]/90 backdrop-blur">
+            <FestiveLights />
             <div className="px-4 py-4 md:px-6 lg:px-8">
                 <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">

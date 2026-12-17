@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { ALL_FACILITIES, COMMERCIAL_FACILITIES, DOMESTIC_FACILITIES, type FacilityDef } from "@/lib/customer/facilities";
-import { INVOICE_DAY, itemsTotal, monthRangeLabel, monthsFrom, UNIT_PRICES, type LineItem } from "@/lib/billing/pricing";
+import { firstMonthKeyOf, invoiceDayFor, itemsTotal, monthRangeLabel, monthsFrom, UNIT_PRICES, type LineItem } from "@/lib/billing/pricing";
 import MonthRangePicker, { monthSpan } from "@/components/dashboard/MonthRangePicker";
 import DiscountFields from "@/components/dashboard/DiscountFields";
 import { applyDiscount, NO_DISCOUNT, type DiscountInput } from "@/lib/billing/discount-line";
@@ -379,7 +379,7 @@ export default function InvoiceBuilder({
                         <span>
                             <span className="font-semibold text-amber-200">Bill {period} early, as a one-off exception</span>
                             <span className="block text-white/60">
-                                {period} normally starts on {INVOICE_DAY} {period.split(" ")[0]}. This invoice counts as their {period} invoice, so the
+                                {period} normally starts on {invoiceDayFor(Number((firstMonthKeyOf(period) ?? "").slice(5, 7)))} {period.split(" ")[0]}. This invoice counts as their {period} invoice, so the
                                 automatic one on that day is skipped for them.
                             </span>
                         </span>

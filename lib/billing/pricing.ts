@@ -126,11 +126,28 @@ export function monthRangeLabel(months: string[]): string {
 // September's, and from 25 October it is October's.
 export const INVOICE_DAY = BUSINESS.billing.invoiceDay;
 
+// The invoice day of a given month (1 to 12). December's is earlier, so it
+// comes before Christmas: from 20 December the current invoice is December's.
+export function invoiceDayFor(month: number) {
+    return month === 12 ? BUSINESS.billing.decemberInvoiceDay : INVOICE_DAY;
+}
+
+// When the next monthly invoice appears, as a UTC date, given today's date in
+// Lagos as "YYYY-MM-DD".
+export function nextInvoiceDate(today: string) {
+    const [y, m, d] = today.split("-").map(Number);
+    const thisMonth = d < invoiceDayFor(m);
+    const month = thisMonth ? m : m === 12 ? 1 : m + 1;
+    const year = !thisMonth && m === 12 ? y + 1 : y;
+
+    return new Date(Date.UTC(year, month - 1, invoiceDayFor(month)));
+}
+
 // The billing month as "YYYY-MM" (see INVOICE_DAY): on 5 October it is
 // "2026-09", from 25 October "2026-10".
 export function billingMonthKey(now: Date = new Date()) {
     const [y, m, d] = now.toLocaleDateString("en-CA", { timeZone: TIMEZONE }).split("-").map(Number);
-    const first = new Date(Date.UTC(y, d < INVOICE_DAY ? m - 2 : m - 1, 1));
+    const first = new Date(Date.UTC(y, d < invoiceDayFor(m) ? m - 2 : m - 1, 1));
     return first.toISOString().slice(0, 7);
 }
 
@@ -159,7 +176,7 @@ export function firstMonthKeyOf(label: string | null | undefined): string | null
 }
 
 // Why an invoice for this month can't be made yet, or null when it can. A
-// month's invoices start on INVOICE_DAY, so before then a single-month invoice
+// month's invoices start on its invoice day, so before then a single-month invoice
 // can't be for it or any later month. An invoice covering several months
 // ("October – December 2026") is someone paying ahead, so it is always allowed.
 export function tooEarlyToBill(label: string | null | undefined, now: Date = new Date()): string | null {
@@ -171,13 +188,13 @@ export function tooEarlyToBill(label: string | null | undefined, now: Date = new
 
     const [y, m] = first.split("-").map(Number);
     const name = new Date(Date.UTC(y, m - 1, 15)).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-    return `${name} invoices start on ${INVOICE_DAY} ${name.split(" ")[0]}. Until then, start from ${billingMonthLabel(now)} or earlier.`;
+    return `${name} invoices start on ${invoiceDayFor(m)} ${name.split(" ")[0]}. Until then, start from ${billingMonthLabel(now)} or earlier.`;
 }
 
 // The month whose invoice is the current one right now (see INVOICE_DAY).
 export function billingMonthLabel(now: Date = new Date()) {
     const [y, m, d] = now.toLocaleDateString("en-CA", { timeZone: TIMEZONE }).split("-").map(Number);
-    const monthIndex = d < INVOICE_DAY ? m - 2 : m - 1;
+    const monthIndex = d < invoiceDayFor(m) ? m - 2 : m - 1;
 
     return new Date(Date.UTC(y, monthIndex, 15)).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 }

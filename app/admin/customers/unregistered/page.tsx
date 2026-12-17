@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import { requireDashboardAccess } from "@/lib/dashboard/requireDashboardAccess";
 import { isFullAdmin } from "@/lib/auth/roles";
 import { naira } from "@/lib/customer/billing";
-import { INVOICE_DAY, billingMonthLabel } from "@/lib/billing/pricing";
+import { billingMonthLabel } from "@/lib/billing/pricing";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import SectionCard from "@/components/dashboard/SectionCard";
 import UnregisteredCustomerForm from "@/components/dashboard/UnregisteredCustomerForm";
@@ -62,8 +62,8 @@ export default async function UnregisteredCustomersPage() {
             ) : (
                 <>
                     <SectionCard
-                        title="Billed on the 25th"
-                        description={`On the ${INVOICE_DAY}th of each month the app makes one invoice for everyone below who is not paused, using their monthly charge, along with the registered customers' invoices. They are not emailed, because they cannot open invoices in the app. Share each invoice from Payments.`}
+                        title="Billed on the 25th (20th in December)"
+                        description={`On the 25th of each month (the 20th in December) the app makes one invoice for everyone below who is not paused, using their monthly charge, along with the registered customers' invoices. They are not emailed, because they cannot open invoices in the app. Share each invoice from Payments.`}
                     >
                         <dl className="grid gap-3 sm:grid-cols-3">
                             <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">

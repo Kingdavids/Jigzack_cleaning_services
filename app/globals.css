@@ -561,3 +561,47 @@ select optgroup {
   background-color: #ffffff;
   color: #15171c;
 }
+
+/* Christmas, 20 to 26 December (see lib/season.ts). */
+.snowflake {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #fff;
+  opacity: 0.85;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.7);
+  animation-name: snowDrop;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+:root[data-theme="light"] .snowflake {
+  background: #b9d7f2;
+  box-shadow: 0 0 3px rgba(120, 170, 220, 0.6);
+}
+
+@keyframes snowDrop {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift, 0px), 105vh, 0); }
+}
+
+.xmas-bulb {
+  width: 7px;
+  height: 9px;
+  border-radius: 50% 50% 55% 55%;
+  animation: bulbGlow 2.4s ease-in-out infinite;
+}
+.xmas-bulb-0 { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+.xmas-bulb-1 { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
+.xmas-bulb-2 { background: #34d399; box-shadow: 0 0 8px #34d399; }
+.xmas-bulb-3 { background: #60a5fa; box-shadow: 0 0 8px #60a5fa; }
+
+@keyframes bulbGlow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall { display: none; }
+  .xmas-bulb { animation: none; }
+}

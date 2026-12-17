@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { runInvoiceGeneration, runScheduleGeneration } from "@/lib/billing/run";
 import { runBillingEmails } from "@/lib/billing/notify";
-import { billingMonthLabel, INVOICE_DAY } from "@/lib/billing/pricing";
+import { billingMonthLabel, invoiceDayFor } from "@/lib/billing/pricing";
 import { escapeHtml, sendEmail } from "@/lib/send-email";
 import { aiConfigured } from "@/lib/ai/claude";
 import { briefingHtml, loadBriefing, writeSummary } from "@/lib/ai/briefing";
@@ -15,7 +15,7 @@ import { BUSINESS } from "@/lib/config/business";
 
 // Called once a day by the GitHub Actions workflow in .github/workflows.
 // Pickups are topped up every day (existing dates are skipped). Monthly
-// invoices are created on INVOICE_DAY (the 25th), Lagos time, for that same
+// invoices are created on the 25th (the 20th in December), Lagos time, for that same
 // month, and never twice for a month.
 // There is no signed-in user here, so it runs with the service key, and the
 // shared secret is the only thing that lets a request in.
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     const supabase = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
     const lagosDay = new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
-    const isInvoiceDay = Number(lagosDay.slice(8, 10)) === INVOICE_DAY;
+    const isInvoiceDay = Number(lagosDay.slice(8, 10)) === invoiceDayFor(Number(lagosDay.slice(5, 7)));
     const forceInvoices = request.nextUrl.searchParams.get("invoices") === "force";
 
     const schedules = await runScheduleGeneration(supabase);

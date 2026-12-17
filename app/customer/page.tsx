@@ -5,7 +5,7 @@ import { requireDashboardAccess } from "@/lib/dashboard/requireDashboardAccess";
 import { formatDate, naira, resolveBilling } from "@/lib/customer/billing";
 import { loadWithPaid } from "@/lib/billing/balance";
 import { amountDue } from "@/lib/customer/amountDue";
-import { billingMonthLabel, INVOICE_DAY } from "@/lib/billing/pricing";
+import { billingMonthLabel, nextInvoiceDate } from "@/lib/billing/pricing";
 import { taskDisplayStatus } from "@/lib/tasks";
 import { loadPrepayments, prepaidUntil } from "@/lib/billing/prepaid";
 import { discountInfo, loadEstateUnits, type DiscountableCustomer } from "@/lib/billing/generate";
@@ -121,8 +121,7 @@ export default async function CustomerPage({ searchParams }: { searchParams: Pro
     const payTarget = isTenant ? null : (due.unpaid.find((i) => i.id === reported?.id) ?? due.unpaid.find((i) => i.status === "pending") ?? null);
 
     // When the next monthly invoice is due to appear.
-    const lagosDate = today.split("-").map(Number);
-    const nextInvoiceOn = new Date(Date.UTC(lagosDate[0], lagosDate[1] - (lagosDate[2] < INVOICE_DAY ? 1 : 0), INVOICE_DAY));
+    const nextInvoiceOn = nextInvoiceDate(today);
     const nextInvoiceText = `Your ${nextInvoiceOn.toLocaleString("en-US", { month: "long", timeZone: "UTC" })} invoice will be ready on ${nextInvoiceOn.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}.`;
 
     const paidUpTo = isTenant ? null : prepaidUntil(await loadPrepayments(supabase, activeProfileId));

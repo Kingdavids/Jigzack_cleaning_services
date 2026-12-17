@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, BellRing, CalendarDays, Camera, Phone, ReceiptText, Truck } from "lucide-react";
 import About from "@/components/About";
 import { BUSINESS } from "@/lib/config/business";
+import { ChristmasChip } from "@/components/christmas/Christmas";
 
 const CITIES = BUSINESS.cities.join(" & ");
 
@@ -64,6 +65,7 @@ function Hero() {
 
             <div className="relative mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.05fr_0.95fr]">
                 <div className="animate-riseIn text-center lg:text-left">
+                    <ChristmasChip className="mb-3 max-lg:mx-auto" />
                     <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 py-1.5 pl-2 pr-4 text-xs font-semibold text-emerald-300">
                         <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-[#fff]">
                             <Image src={BUSINESS.regulator.logo} alt="" width={24} height={24} className="h-5 w-5 object-contain" />

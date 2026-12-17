@@ -64,6 +64,8 @@ export const BUSINESS = {
         // Invoices for a month are made on this day of it; before then, the
         // current invoice is still last month's.
         invoiceDay: 25,
+        // December's invoices come earlier, so they land before Christmas week.
+        decemberInvoiceDay: 20,
         // One-off fee a new customer pays to unlock their dashboard. REGISTRATION_FEE_NGN overrides it.
         registrationFee: Number(process.env.REGISTRATION_FEE_NGN ?? "5000"),
         // Monthly charge per unit, by the property types on the sign-up form. Commercial types have no standard price.

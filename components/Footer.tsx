@@ -3,6 +3,7 @@ import Image from "next/image";
 import { ShieldCheck } from "lucide-react";
 import CookieSettingsButton from "@/components/CookieSettingsButton";
 import { BUSINESS } from "@/lib/config/business";
+import { LogoHat } from "@/components/christmas/Christmas";
 
 export default function Footer() {
     return (
@@ -11,7 +12,9 @@ export default function Footer() {
                 <div className="grid gap-10 md:grid-cols-[1.3fr_0.7fr_0.7fr_1fr]">
                     <div>
                         <Link href="/" className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight text-amber-500">
-                            <Image src="/images/logo-mark.png" alt="" width={32} height={32} className="h-8 w-8" />
+                            <LogoHat>
+                                <Image src="/images/logo-mark.png" alt="" width={32} height={32} className="h-8 w-8" />
+                            </LogoHat>
                             <span>
                                 {BUSINESS.shortName}<span className="text-amber-300">.</span>
                             </span>
