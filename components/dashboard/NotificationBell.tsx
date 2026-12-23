@@ -12,6 +12,7 @@ import {
     FileText,
     History,
     MessageSquare,
+    Newspaper,
     Receipt,
     UserPlus,
     Volume2,
@@ -49,6 +50,7 @@ const KIND_ICON: Record<string, LucideIcon> = {
     signup: UserPlus,
     expense: Wallet,
     activity: History,
+    news: Newspaper,
 };
 
 const PAGE = 30;

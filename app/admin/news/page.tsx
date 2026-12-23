@@ -6,14 +6,16 @@ import DashboardShell from "@/components/dashboard/DashboardShell";
 import SectionCard from "@/components/dashboard/SectionCard";
 import NewsForm from "@/components/dashboard/NewsForm";
 import NewsRowActions from "@/components/dashboard/NewsRowActions";
-import { NEWS_CATEGORIES, NEWS_COLUMNS, type NewsPost } from "@/lib/news";
+import { NEWS_CATEGORIES } from "@/lib/news";
+import { loadAllPosts } from "@/lib/news-data";
 
 export default async function AdminNewsPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
     const { edit } = await searchParams;
     const { profile, supabase, unreadCount } = await requireDashboardAccess("admin");
 
-    const { data, error } = await supabase.from("news_posts").select(NEWS_COLUMNS).order("published_at", { ascending: false }).limit(200);
-    const posts = (data ?? []) as NewsPost[];
+    const posts = await loadAllPosts(supabase);
+    // An empty result can also mean the table is not there yet.
+    const { error } = await supabase.from("news_posts").select("id").limit(1);
     const editing = posts.find((post) => post.id === edit);
     const canWrite = isFullAdmin(profile);
 
@@ -33,7 +35,16 @@ export default async function AdminNewsPage({ searchParams }: { searchParams: Pr
                         <ul className="space-y-2">
                             {posts.map((post) => (
                                 <li key={post.id} className="flex flex-col gap-3 rounded-xl border border-white/10 bg-black/20 p-3 sm:flex-row sm:items-center sm:justify-between">
-                                    <div className="min-w-0 text-sm">
+                                    <div className="flex min-w-0 items-center gap-3 text-sm">
+                                        {post.cover_image ? (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img src={post.cover_image} alt="" className="h-12 w-20 shrink-0 rounded-lg border border-white/10 object-cover" />
+                                        ) : (
+                                            <span aria-hidden="true" className="flex h-12 w-20 shrink-0 items-center justify-center rounded-lg border border-dashed border-white/15 text-[10px] text-white/35">
+                                                No picture
+                                            </span>
+                                        )}
+                                        <div className="min-w-0">
                                         <p className="font-semibold">{post.title}</p>
                                         <p className="text-xs text-white/55">
                                             {NEWS_CATEGORIES[post.category]} · {formatDate(post.published_at)} ·{" "}
@@ -44,9 +55,11 @@ export default async function AdminNewsPage({ searchParams }: { searchParams: Pr
                                             ) : (
                                                 <span className="text-amber-300">Draft</span>
                                             )}
+                                            {post.notified_at && <span className="text-white/45"> · Everyone was told</span>}
                                         </p>
+                                        </div>
                                     </div>
-                                    {canWrite && <NewsRowActions id={post.id} title={post.title} published={post.published} />}
+                                    {canWrite && <NewsRowActions id={post.id} title={post.title} published={post.published} told={Boolean(post.notified_at)} />}
                                 </li>
                             ))}
                         </ul>

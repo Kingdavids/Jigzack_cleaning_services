@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { pageMetadata } from "@/lib/seo";
-import { formatDate } from "@/lib/customer/billing";
-import { NEWS_CATEGORIES, NEWS_COLUMNS, isNewsCategory, type NewsPost } from "@/lib/news";
+import { NEWS_CATEGORIES, isNewsCategory } from "@/lib/news";
+import { loadPublishedPosts } from "@/lib/news-data";
+import NewsCard, { FeaturedStory } from "@/components/news/NewsCard";
 
 export const metadata: Metadata = pageMetadata({
     title: "Waste News and Tips",
@@ -16,12 +17,9 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
     const category = isNewsCategory(requested) ? requested : null;
 
     const supabase = await createClient();
-    let query = supabase.from("news_posts").select(NEWS_COLUMNS).eq("published", true).order("published_at", { ascending: false }).limit(60);
-    if (category) query = query.eq("category", category);
-
     // An error (the table not being there yet) shows the same as no posts.
-    const { data } = await query;
-    const posts = (data ?? []) as NewsPost[];
+    const posts = await loadPublishedPosts(supabase, { category });
+    const [lead, ...rest] = posts;
 
     const chip = (active: boolean) =>
         `inline-flex min-h-10 items-center rounded-full border px-4 text-sm transition ${
@@ -30,8 +28,9 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
 
     return (
         <main className="px-6 py-14 md:px-10 md:py-20">
-            <div className="mx-auto max-w-5xl text-white">
-                <h1 className="text-3xl font-black tracking-tight md:text-4xl">
+            <div className="mx-auto max-w-6xl text-white">
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">The Jigzack newsroom</p>
+                <h1 className="mt-2 text-3xl font-black tracking-tight md:text-5xl">
                     Waste news and tips<span className="text-amber-300">.</span>
                 </h1>
                 <p className="mt-3 max-w-2xl text-white/65">What is happening with waste in Nigeria, and simple ways to keep your home or business clean.</p>
@@ -47,25 +46,25 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                     ))}
                 </nav>
 
-                {posts.length === 0 ? (
+                {!lead ? (
                     <p className="mt-10 rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-white/60">Nothing has been posted here yet.</p>
                 ) : (
-                    <ul className="mt-8 grid gap-4 md:grid-cols-2">
-                        {posts.map((post) => (
-                            <li key={post.id}>
-                                <Link
-                                    href={`/news/${post.slug}`}
-                                    className="flex h-full flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition hover:border-amber-300/40 hover:bg-white/[0.06]"
-                                >
-                                    <span className="text-xs font-semibold text-amber-300">
-                                        {NEWS_CATEGORIES[post.category]} · <span className="text-white/45">{formatDate(post.published_at)}</span>
-                                    </span>
-                                    <span className="mt-2 text-lg font-bold leading-snug">{post.title}</span>
-                                    <span className="mt-2 text-sm leading-relaxed text-white/65">{post.summary}</span>
-                                </Link>
-                            </li>
-                        ))}
-                    </ul>
+                    <div className="mt-8 space-y-8">
+                        <FeaturedStory post={lead} />
+
+                        {rest.length > 0 && (
+                            <section aria-label="More stories">
+                                <h2 className="mb-4 text-sm font-bold uppercase tracking-[0.14em] text-white/45">Earlier</h2>
+                                <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                                    {rest.map((post) => (
+                                        <li key={post.id}>
+                                            <NewsCard post={post} />
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
+                    </div>
                 )}
             </div>
         </main>

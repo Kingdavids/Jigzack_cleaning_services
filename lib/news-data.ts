@@ -1,0 +1,41 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { NEWS_BASE_COLUMNS, NEWS_COLUMNS, isMissingColumn, withPictureColumns, type NewsCategory, type NewsPost } from "@/lib/news";
+
+// Reading news posts. Asks for the picture columns, and if the database does not
+// have them yet (supabase/news-images-2026-12.sql not run) asks again without
+// them, so the News page keeps working through the change.
+
+type Row = Record<string, unknown>;
+
+async function withFallback<T>(run: (columns: string) => PromiseLike<{ data: T | null; error: { code?: string } | null }>) {
+    const full = await run(NEWS_COLUMNS);
+    if (!isMissingColumn(full.error)) return full.data;
+
+    return (await run(NEWS_BASE_COLUMNS)).data;
+}
+
+const asPosts = (rows: Row[] | null) => ((rows ?? []) as Row[]).map((row) => withPictureColumns(row) as unknown as NewsPost);
+
+export async function loadPublishedPosts(supabase: SupabaseClient, options: { category?: NewsCategory | null; limit?: number } = {}) {
+    const rows = await withFallback<Row[]>((columns) => {
+        let query = supabase.from("news_posts").select(columns).eq("published", true).order("published_at", { ascending: false }).limit(options.limit ?? 60);
+        if (options.category) query = query.eq("category", options.category);
+
+        return query as unknown as PromiseLike<{ data: Row[] | null; error: { code?: string } | null }>;
+    });
+
+    return asPosts(rows);
+}
+
+export async function loadPublishedPost(supabase: SupabaseClient, slug: string) {
+    const row = await withFallback<Row>((columns) => supabase.from("news_posts").select(columns).eq("slug", slug).eq("published", true).maybeSingle() as unknown as PromiseLike<{ data: Row | null; error: { code?: string } | null }>);
+
+    return row ? (withPictureColumns(row) as unknown as NewsPost) : null;
+}
+
+// For the admin list: drafts too.
+export async function loadAllPosts(supabase: SupabaseClient) {
+    const rows = await withFallback<Row[]>((columns) => supabase.from("news_posts").select(columns).order("published_at", { ascending: false }).limit(200) as unknown as PromiseLike<{ data: Row[] | null; error: { code?: string } | null }>);
+
+    return asPosts(rows);
+}

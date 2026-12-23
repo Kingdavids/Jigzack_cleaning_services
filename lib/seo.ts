@@ -43,11 +43,20 @@ export function pageMetadata({
                                  title,
                                  description,
                                  path,
+                                 image,
+                                 type = "website",
+                                 publishedTime,
                              }: {
     title: string;
     description: string;
     path: string;
+    // A picture for link previews (WhatsApp, Facebook, X), instead of the site's own.
+    image?: string;
+    type?: "website" | "article";
+    publishedTime?: string;
 }): Metadata {
+    const picture = image ? [{ url: image.startsWith("/") ? absoluteUrl(image) : image }] : undefined;
+
     return {
         title,
         description,
@@ -58,12 +67,15 @@ export function pageMetadata({
             url: path,
             siteName: SITE.name,
             locale: SITE.locale,
-            type: "website",
+            type,
+            ...(type === "article" && publishedTime ? { publishedTime } : {}),
+            ...(picture ? { images: picture } : {}),
         },
         twitter: {
             card: "summary_large_image",
             title: `${title} | ${SITE.name}`,
             description,
+            ...(picture ? { images: picture } : {}),
         },
     };
 }
