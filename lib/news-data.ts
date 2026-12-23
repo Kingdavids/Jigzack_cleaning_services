@@ -7,11 +7,21 @@ import { NEWS_BASE_COLUMNS, NEWS_COLUMNS, isMissingColumn, withPictureColumns, t
 
 type Row = Record<string, unknown>;
 
-async function withFallback<T>(run: (columns: string) => PromiseLike<{ data: T | null; error: { code?: string } | null }>) {
-    const full = await run(NEWS_COLUMNS);
-    if (!isMissingColumn(full.error)) return full.data;
+// A failed read is written to the server log, so an empty News page can be traced.
+function report(error: { code?: string; message?: string } | null) {
+    if (error) console.error("news read error:", error.code, error.message);
+}
 
-    return (await run(NEWS_BASE_COLUMNS)).data;
+async function withFallback<T>(run: (columns: string) => PromiseLike<{ data: T | null; error: { code?: string; message?: string } | null }>) {
+    const full = await run(NEWS_COLUMNS);
+    if (!isMissingColumn(full.error)) {
+        report(full.error);
+        return full.data;
+    }
+
+    const base = await run(NEWS_BASE_COLUMNS);
+    report(base.error);
+    return base.data;
 }
 
 const asPosts = (rows: Row[] | null) => ((rows ?? []) as Row[]).map((row) => withPictureColumns(row) as unknown as NewsPost);
