@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { AiLimitError, takeAiCall } from "@/lib/ai/limit";
 
 // The one place the app talks to Claude. AI features stay hidden until
 // ANTHROPIC_API_KEY is set. AI_MODEL changes the model without a code change.
@@ -15,6 +16,9 @@ export async function askClaude({
     // A JSON schema, when the answer must come back as data.
     schema?: Record<string, unknown>;
 }): Promise<string> {
+    // Counted before anything is sent, so a refused call costs nothing.
+    takeAiCall();
+
     const model = aiModel();
     const client = new Anthropic({ timeout: 60_000, maxRetries: 1 });
 
@@ -26,7 +30,7 @@ export async function askClaude({
 
     const response = await client.beta.messages.create({
         model,
-        max_tokens: 16000,
+        max_tokens: 8000,
         system,
         messages: [{ role: "user", content }],
         output_config: { effort: "medium", ...(schema ? { format: { type: "json_schema" as const, schema } } : {}) },
@@ -47,6 +51,7 @@ export async function askClaude({
 
 // What to tell an admin when a request to Claude fails.
 export function aiErrorMessage(error: unknown) {
+    if (error instanceof AiLimitError) return error.window === "hour" ? "The AI has reached its limit for this hour. Please try again later." : "The AI has reached its limit for today. It starts again tomorrow.";
     if (error instanceof Anthropic.AuthenticationError) return "The AI key is not accepted. Check ANTHROPIC_API_KEY.";
     if (error instanceof Anthropic.PermissionDeniedError) return "This AI account is not allowed to do that.";
     if (error instanceof Anthropic.RateLimitError) return "The AI is busy. Try again in a minute.";

@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ImagePlus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -187,6 +188,11 @@ export default function NewsForm({ post }: { post?: NewsPost }) {
                 </label>
             )}
             <SaveButton />
+            {post && (
+                <Link href={`/admin/news/preview/${post.id}`} className="block text-center text-sm font-semibold text-amber-300 hover:text-amber-200">
+                    Preview the saved post
+                </Link>
+            )}
         </form>
     );
 }

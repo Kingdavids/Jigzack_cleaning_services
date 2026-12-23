@@ -9,7 +9,8 @@ import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
 
 const button = "rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-white/80 transition hover:bg-white/10 disabled:opacity-50";
 
-export default function NewsRowActions({ id, title, published, told }: { id: string; title: string; published: boolean; told: boolean }) {
+// publishOnly leaves out Preview, Edit and Delete, for the preview page.
+export default function NewsRowActions({ id, title, published, told, publishOnly = false }: { id: string; title: string; published: boolean; told: boolean; publishOnly?: boolean }) {
     const router = useRouter();
     const [busy, setBusy] = useState(false);
     const [asking, setAsking] = useState(false);
@@ -59,12 +60,19 @@ export default function NewsRowActions({ id, title, published, told }: { id: str
                     )}
                 </>
             )}
-            <Link href={`/admin/news?edit=${id}#post-form`} className={button}>
-                Edit
-            </Link>
-            <button type="button" disabled={busy} onClick={() => setAsking(true)} className={`${button} text-red-300`}>
-                Delete
-            </button>
+            {!publishOnly && (
+                <>
+                    <Link href={`/admin/news/preview/${id}`} className={button}>
+                        Preview
+                    </Link>
+                    <Link href={`/admin/news?edit=${id}#post-form`} className={button}>
+                        Edit
+                    </Link>
+                    <button type="button" disabled={busy} onClick={() => setAsking(true)} className={`${button} text-red-300`}>
+                        Delete
+                    </button>
+                </>
+            )}
             <ConfirmDialog
                 open={asking}
                 title="Delete this post?"

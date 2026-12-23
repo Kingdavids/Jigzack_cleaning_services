@@ -43,6 +43,21 @@ export async function loadPublishedPost(supabase: SupabaseClient, slug: string) 
     return row ? (withPictureColumns(row) as unknown as NewsPost) : null;
 }
 
+// One post by its id, drafts included, for the admin preview. Only admins can
+// read drafts, so the database refuses anyone else.
+export async function loadPostById(supabase: SupabaseClient, id: string) {
+    const row = await withFallback<Row>((columns) => supabase.from("news_posts").select(columns).eq("id", id).maybeSingle() as unknown as PromiseLike<{ data: Row | null; error: { code?: string; message?: string } | null }>);
+
+    return row ? (withPictureColumns(row) as unknown as NewsPost) : null;
+}
+
+// What to read next: posts of the same kind first, then the latest of the rest.
+export function pickRelated(posts: NewsPost[], current: NewsPost, count = 3) {
+    const others = posts.filter((p) => p.id !== current.id);
+
+    return [...others.filter((p) => p.category === current.category), ...others.filter((p) => p.category !== current.category)].slice(0, count);
+}
+
 // For the admin list: drafts too.
 export async function loadAllPosts(supabase: SupabaseClient) {
     const rows = await withFallback<Row[]>((columns) => supabase.from("news_posts").select(columns).order("published_at", { ascending: false }).limit(200) as unknown as PromiseLike<{ data: Row[] | null; error: { code?: string } | null }>);
