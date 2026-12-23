@@ -4,6 +4,7 @@ import { briefingText, loadBriefing, writeSummary, type BriefingFacts } from "@/
 import { aiConfigured, aiErrorMessage } from "@/lib/ai/claude";
 import { BUSINESS } from "@/lib/config/business";
 import { sendTelegram, telegramCall, telegramConfigured } from "@/lib/telegram/bot";
+import { DASHBOARD_LINK, linksForAlerts, linksForQuestion } from "@/lib/telegram/deeplinks";
 import { claimLinkCode, linkedAdmins, serviceClient, unlink } from "@/lib/telegram/links";
 
 // The admins' assistant on Telegram: it passes on the dashboard's alerts,
@@ -42,7 +43,7 @@ async function briefing(supabase: SupabaseClient) {
 export async function sendBriefingToTelegram(supabase: SupabaseClient, facts: BriefingFacts, summary: string | null) {
     const admins = await linkedAdmins(supabase);
 
-    for (const { chatId } of admins) await sendTelegram(chatId, briefingText(facts, summary));
+    for (const { chatId } of admins) await sendTelegram(chatId, briefingText(facts, summary), [DASHBOARD_LINK]);
 
     return admins.length > 0;
 }
@@ -80,21 +81,21 @@ export async function handleMessage(supabase: SupabaseClient, message: TelegramM
     await telegramCall("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
 
     try {
-        if (text.startsWith("/briefing")) return await sendTelegram(chatId, await briefing(supabase));
+        if (text.startsWith("/briefing")) return await sendTelegram(chatId, await briefing(supabase), [DASHBOARD_LINK]);
         if (!aiConfigured()) return await sendTelegram(chatId, "The AI is not switched on yet, so I can only send /briefing.");
 
         const past = history.get(chatId) ?? [];
         const answer = await answerQuestion(supabase, text, past);
 
         history.set(chatId, [...past, `Admin: ${text}`, `You: ${answer.slice(0, 600)}`].slice(-6));
-        await sendTelegram(chatId, answer);
+        await sendTelegram(chatId, answer, linksForQuestion(text));
     } catch (error) {
         console.error("Telegram question failed:", reason(error));
         await sendTelegram(chatId, aiErrorMessage(error));
     }
 }
 
-export type Alert = { id: string; title: string; body: string | null };
+export type Alert = { id: string; title: string; body: string | null; href?: string | null };
 
 // Several alerts arriving together become one message.
 export function alertText(alerts: Alert[]) {
@@ -112,7 +113,7 @@ async function forwardAlerts(supabase: SupabaseClient, sent: Map<string, number>
         const from = new Date(Math.max(startedAt, Date.now() - lookBack, admin.linkedAt)).toISOString();
         const { data, error } = await supabase
             .from("notifications")
-            .select("id, title, body")
+            .select("id, title, body, href")
             .eq("recipient_id", admin.id)
             .gte("created_at", from)
             .order("created_at")
@@ -123,7 +124,7 @@ async function forwardAlerts(supabase: SupabaseClient, sent: Map<string, number>
         const fresh = ((data ?? []) as Alert[]).filter((a) => !sent.has(a.id));
         if (!fresh.length) continue;
 
-        await sendTelegram(admin.chatId, alertText(fresh));
+        await sendTelegram(admin.chatId, alertText(fresh), linksForAlerts(fresh));
         for (const alert of fresh) sent.set(alert.id, Date.now());
     }
 

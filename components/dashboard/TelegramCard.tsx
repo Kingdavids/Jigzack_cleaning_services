@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Send } from "lucide-react";
+import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
 import { connectTelegram, disconnectTelegram, getTelegramStatus } from "@/app/admin/actions/telegram";
 
 export type TelegramStatus = { ready: boolean; connected: boolean; name: string | null };
@@ -12,6 +13,8 @@ export default function TelegramCard({ initial }: { initial: TelegramStatus }) {
     const [link, setLink] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // A slip of the finger on Disconnect asks first.
+    const [asking, setAsking] = useState(false);
 
     // Waiting for Start to be tapped in Telegram.
     useEffect(() => {
@@ -51,6 +54,7 @@ export default function TelegramCard({ initial }: { initial: TelegramStatus }) {
         setError(null);
 
         const result = await disconnectTelegram().catch(() => ({ success: false }));
+        setAsking(false);
 
         if (result.success) {
             setStatus({ ...status, connected: false, name: null });
@@ -79,7 +83,7 @@ export default function TelegramCard({ initial }: { initial: TelegramStatus }) {
                 {status.ready && (
                     <button
                         type="button"
-                        onClick={status.connected ? disconnect : connect}
+                        onClick={status.connected ? () => setAsking(true) : connect}
                         disabled={busy}
                         className={
                             status.connected
@@ -91,6 +95,19 @@ export default function TelegramCard({ initial }: { initial: TelegramStatus }) {
                     </button>
                 )}
             </div>
+
+            <ConfirmDialog
+                open={asking}
+                title="Disconnect Telegram?"
+                confirmLabel="Yes, disconnect"
+                cancelLabel="Keep it connected"
+                tone="danger"
+                busy={busy}
+                onConfirm={disconnect}
+                onCancel={() => setAsking(false)}
+            >
+                <p>You will stop getting alerts and the daily briefing on {status.name ?? "your phone"}, and the assistant will stop answering you there. You can connect again at any time.</p>
+            </ConfirmDialog>
 
             <div aria-live="polite">
                 {error && <p className="mt-3 text-sm text-red-300">{error}</p>}

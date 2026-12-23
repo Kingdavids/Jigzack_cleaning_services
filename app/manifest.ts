@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { BUSINESS } from "@/lib/config/business";
 
 export default function manifest(): MetadataRoute.Manifest {
-  return {
+  const manifest = {
     id: "/",
     name: BUSINESS.name,
     short_name: BUSINESS.shortName,
@@ -10,6 +10,10 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "en-NG",
     start_url: "/",
     scope: "/",
+    // A link to the site from another app (Telegram, WhatsApp, email) goes to the
+    // installed app where the phone allows it, and reuses its open window.
+    handle_links: "preferred",
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
     display: "standalone",
     orientation: "portrait",
     background_color: "#020617",
@@ -55,4 +59,6 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
   };
+
+  return manifest as MetadataRoute.Manifest;
 }

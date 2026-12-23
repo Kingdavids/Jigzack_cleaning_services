@@ -1,3 +1,5 @@
+import { linkButtons, type TelegramLink } from "@/lib/telegram/deeplinks";
+
 // Talking to Telegram. The assistant stays off until TELEGRAM_BOT_TOKEN is set.
 
 const token = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
@@ -43,9 +45,26 @@ export function splitMessage(text: string, limit = 4000) {
     return rest ? [...pieces, rest] : pieces;
 }
 
-// Plain text only, so nothing a customer typed is read as formatting.
-export async function sendTelegram(chatId: string, text: string) {
-    for (const piece of splitMessage(text)) {
-        await telegramCall("sendMessage", { chat_id: chatId, text: piece, disable_web_page_preview: true });
+// Plain text only, so nothing a customer typed is read as formatting. Links
+// become buttons under the last piece. If Telegram refuses the buttons (for
+// instance for an address that is not public), the message still goes.
+export async function sendTelegram(chatId: string, text: string, links: TelegramLink[] = []) {
+    const pieces = splitMessage(text);
+    const markup = linkButtons(links);
+
+    for (const [index, piece] of pieces.entries()) {
+        const last = index === pieces.length - 1;
+        const message = { chat_id: chatId, text: piece, disable_web_page_preview: true };
+
+        if (last && markup) {
+            try {
+                await telegramCall("sendMessage", { ...message, reply_markup: markup });
+                continue;
+            } catch (error) {
+                console.error("Telegram buttons refused, sending without:", error instanceof Error ? error.message : error);
+            }
+        }
+
+        await telegramCall("sendMessage", message);
     }
 }
