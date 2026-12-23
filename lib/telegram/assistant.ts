@@ -3,7 +3,9 @@ import { answerQuestion } from "@/lib/ai/assistant";
 import { briefingText, loadBriefing, writeSummary, type BriefingFacts } from "@/lib/ai/briefing";
 import { aiConfigured, aiErrorMessage } from "@/lib/ai/claude";
 import { BUSINESS } from "@/lib/config/business";
-import { sendTelegram, telegramCall, telegramConfigured } from "@/lib/telegram/bot";
+import { sendTelegram, sendTelegramDocument, telegramCall, telegramConfigured } from "@/lib/telegram/bot";
+import { buildReportFor, inflowMessage, isAboutMoney, wantsDocument } from "@/lib/finance/report";
+import { ngn } from "@/lib/finance/inflowPdf";
 import { DASHBOARD_LINK, linksForAlerts, linksForQuestion } from "@/lib/telegram/deeplinks";
 import { claimLinkCode, linkedAdmins, serviceClient, unlink } from "@/lib/telegram/links";
 
@@ -18,7 +20,10 @@ const HELP = `I am the ${BUSINESS.shortName} assistant.
 I will message you when something needs your attention, and you can ask me things such as:
 - Who owes us the most?
 - What pickups are there today?
-- How much did we collect this month?
+- Who paid this week?
+- How much did we collect this month, and how is it made up?
+- How much should come in this month from the invoices?
+- PDF of payments this week (or "income report for last month")
 
 Send /briefing for the day's summary, or /stop to disconnect. I can read the records but not change them.`;
 
@@ -81,8 +86,29 @@ export async function handleMessage(supabase: SupabaseClient, message: TelegramM
     await telegramCall("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
 
     try {
+        // A file is asked for in words ("send the payments this week as a PDF"). It is
+        // built from the records in code, so it needs no AI and never guesses.
+        if (wantsDocument(text)) {
+            if (!isAboutMoney(text)) {
+                return await sendTelegram(chatId, "I can make a PDF of the money received, for example: \"PDF of payments this week\" or \"income report for last month\".");
+            }
+
+            const { report, pdf, filename } = await buildReportFor(supabase, text);
+            const caption = `${report.period.label}: ${ngn(report.summary.total)} received from ${report.summary.count} ${report.summary.count === 1 ? "payment" : "payments"}.`;
+
+            return await sendTelegramDocument(chatId, filename, pdf, caption, [{ label: "Open payments", path: "/admin/payments" }]);
+        }
+
         if (text.startsWith("/briefing")) return await sendTelegram(chatId, await briefing(supabase), [DASHBOARD_LINK]);
-        if (!aiConfigured()) return await sendTelegram(chatId, "The AI is not switched on yet, so I can only send /briefing.");
+        if (!aiConfigured()) {
+            // Money questions are arithmetic, so they are answered without the AI.
+            if (isAboutMoney(text)) {
+                const { report } = await buildReportFor(supabase, text);
+                return await sendTelegram(chatId, inflowMessage(report), [{ label: "Open payments", path: "/admin/payments" }]);
+            }
+
+            return await sendTelegram(chatId, "The AI is not switched on yet, so I can send /briefing, or answer questions about payments and income.");
+        }
 
         const past = history.get(chatId) ?? [];
         const answer = await answerQuestion(supabase, text, past);

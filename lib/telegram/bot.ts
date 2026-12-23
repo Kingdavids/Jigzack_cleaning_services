@@ -45,6 +45,27 @@ export function splitMessage(text: string, limit = 4000) {
     return rest ? [...pieces, rest] : pieces;
 }
 
+// A file under the chat, such as a PDF. Buttons go under it the same way as
+// under a message, and are dropped if Telegram refuses them.
+export async function sendTelegramDocument(chatId: string, filename: string, bytes: Uint8Array, caption: string, links: TelegramLink[] = []) {
+    const markup = linkButtons(links);
+
+    for (const withButtons of markup ? [true, false] : [false]) {
+        const form = new FormData();
+        form.set("chat_id", chatId);
+        form.set("caption", caption.slice(0, 1000));
+        form.set("document", new Blob([bytes as BlobPart], { type: "application/pdf" }), filename);
+        if (withButtons && markup) form.set("reply_markup", JSON.stringify(markup));
+
+        const response = await fetch(`https://api.telegram.org/bot${token()}/sendDocument`, { method: "POST", body: form, signal: AbortSignal.timeout(60_000) });
+        const answer = (await response.json()) as { ok: boolean; description?: string };
+
+        if (answer.ok) return;
+        if (!withButtons || !markup) throw new Error(`Telegram sendDocument: ${answer.description ?? response.status}`);
+        console.error("Telegram buttons refused, sending without:", answer.description);
+    }
+}
+
 // Plain text only, so nothing a customer typed is read as formatting. Links
 // become buttons under the last piece. If Telegram refuses the buttons (for
 // instance for an address that is not public), the message still goes.
